@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FestMesh – crowd simulator</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }
+  header { padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  canvas { display: block; margin: 0 auto; background: #1b1b1b; }
+  button, input { font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <strong>FestMesh simulator</strong>
+  <label>People <input id="n" type="number" value="20000" min="100" max="50000" step="1000"></label>
+  <label>Radio range (m) <input id="range" type="number" value="20" min="5" max="100"></label>
+  <label>TTL <input id="ttl" type="number" value="10" min="1" max="30"></label>
+  <button id="reset">New crowd</button>
+  <button id="send">Send a message</button>
+  <span id="status"></span>
+</header>
+<canvas id="c" width="1000" height="700"></canvas>
+<script>
+// Festival area in metres (rough). TODO: draw the real festival map image as the background.
+const AREA_W = 800, AREA_H = 560;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let people = [];
+
+function newCrowd() {
+  const n = +document.getElementById('n').value;
+  people = Array.from({ length: n }, () => ({
+    x: Math.random() * AREA_W,
+    y: Math.random() * AREA_H,
+    reachedAt: null,   // simulation step when the message arrived
+  }));
+  draw();
+}
+
+function draw() {
+  const sx = canvas.width / AREA_W, sy = canvas.height / AREA_H;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const p of people) {
+    ctx.fillStyle = p.reachedAt === null ? '#555' : '#ff3d7f';
+    ctx.fillRect(p.x * sx, p.y * sy, 2, 2);
+  }
+}
+
+// TODO (P): flooding simulation
+//  1. pick a random sender, mark reachedAt = 0
+//  2. each step: every phone reached in the previous step relays to everyone within range (TTL - 1)
+//     (use a grid of range-sized cells so 20,000 people stays fast)
+//  3. animate step by step; show "% reached" and a small reach-over-time chart
+//  4. organiser view: crowd-density heatmap from the same points
+document.getElementById('reset').onclick = newCrowd;
+document.getElementById('send').onclick = () => {
+  document.getElementById('status').textContent = 'TODO: flooding simulation';
+};
+newCrowd();
+</script>
+</body>
+</html>
