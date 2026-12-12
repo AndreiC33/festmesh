@@ -57,12 +57,20 @@
   canvas#chart { width: 100%; height: 120px; display: block; }
   .note { color: var(--label3); font-size: 12px; }
   .note b { color: var(--label2); }
+  .tag { font-size: 10px; color: var(--magenta); border: 1px solid var(--magenta); border-radius: 999px; padding: 1px 6px; margin-left: 6px; letter-spacing: .6px; }
+  .cmp { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; margin-top: 6px; }
+  .cmp th, .cmp td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--edge); }
+  .cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--label2); font-weight: 400; }
+  .cmp thead th { font-size: 11px; color: var(--label3); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+  .cmp td.g { color: var(--gold); font-weight: 800; } .cmp td.m { color: var(--magenta); font-weight: 800; }
+  canvas#cmpChart { width: 100%; height: 130px; display: block; margin-top: 10px; }
+  button.wide { width: 100%; margin-top: 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Fest<span>Mesh</span> · crowd simulator</h1>
-  <div class="sub">How one message spreads phone-to-phone through a festival crowd, with no signal and no Wi-Fi.</div>
+  <div class="sub">How a message spreads phone-to-phone through a festival crowd of up to 200,000, with no signal and no Wi-Fi.</div>
 </header>
 <main>
   <section>
@@ -77,6 +85,8 @@
         <div><span class="sw" style="background:var(--green)"></span>has the message</div>
         <div><span class="sw" style="border:2px solid var(--green)"></span>sender</div>
         <div><span class="sw" style="border:2px solid var(--cyan)"></span>sender's crew</div>
+        <div><span class="sw" style="background:var(--gold)"></span>staff phone</div>
+        <div id="lgAnchor" style="display:none"><span class="sw" style="background:var(--magenta);border-radius:2px;outline:1px solid #fff"></span>staff anchor (joined to the control room)</div>
       </div>
     </div>
     <p class="note" style="margin:10px 4px 0">
@@ -84,6 +94,8 @@
       at most <i>links per phone</i>, like the app). A message is passed on hop by hop (~0.25 s per hop)
       until its TTL runs out. With <i>people walk</i> and <i>store-and-forward</i> on, phones carry the message
       and hand it to new neighbours as they move, like the real Router's store. The organiser heatmap uses only anonymous counts per 15 m cell.
+      <b>Staff anchors</b> (a proposal, not in the app yet): staff phones fixed at bars, stages and gates, with 8 link slots,
+      joined to each other and the control room over the festival's own network, so whatever reaches one anchor reaches all of them.
     </p>
   </section>
 
@@ -91,7 +103,7 @@
     <div class="card">
       <h2>Crowd &amp; radio</h2>
       <div class="row"><label for="n">Phones with FestMesh</label><output id="nOut"></output>
-        <input id="n" type="range" min="1000" max="50000" step="1000" value="20000"></div>
+        <input id="n" type="range" min="0" max="7" step="1" value="4"></div>
       <div class="row"><label for="range">Radio range</label><output id="rangeOut"></output>
         <input id="range" type="range" min="10" max="60" step="1" value="25"></div>
       <div class="row"><label for="k">Links per phone</label><output id="kOut"></output>
@@ -108,6 +120,16 @@
           <option value="0.5">0.5×</option><option value="1" selected>1×</option>
           <option value="5">5×</option><option value="30">30×</option></select></label>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>Staff &amp; SOS <span class="tag">proposal</span></h2>
+      <div class="row"><label for="staff">Staff phones in the crowd</label><output id="staffOut"></output>
+        <input id="staff" type="range" min="100" max="2000" step="100" value="500"></div>
+      <div class="checks"><label><input type="checkbox" id="anchors"> Staff anchors at bars, stages, gates</label></div>
+      <div class="row"><label for="spacing">Anchor spacing</label><output id="spacingOut"></output>
+        <input id="spacing" type="range" min="40" max="200" step="10" value="80"></div>
+      <button class="wide" id="compare">Compare SOS delivery</button>
     </div>
 
     <div class="buttons">
@@ -134,6 +156,15 @@
       <h2>Crowd reached over time</h2>
       <canvas id="chart"></canvas>
     </div>
+
+    <div class="card">
+      <h2>SOS to staff: 2 setups</h2>
+      <p class="note" id="cmpNote">Press “Compare SOS delivery”. Every phone in this crowd sends an SOS with TTL 16, like the app:
+        how many hops until a staff phone (or an anchor) has it?</p>
+      <table class="cmp" id="cmpTable"></table>
+      <canvas id="cmpChart"></canvas>
+      <p class="note" id="locLoad"></p>
+    </div>
   </aside>
 </main>
 
@@ -149,6 +180,10 @@ const HOP_DELAY = 0.25;     // simulated seconds per hop (Bluetooth send + 0-200
 const STORE_S = 600;        // store-and-forward window (Router.STORE_S)
 const HEAT_MIN = 0.55;      // heatmap: share of the busiest density below which a cell stays clear
 const CREW_NAMES = ["Ana", "Vlad", "Ioana", "Radu", "Maria"];
+const PRESETS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000];
+const K_ANCHOR = 8;         // anchors are powered staff phones: more link slots
+const SOS_TTL = 16;         // Router.STAFF_TTL
+const LOC_TTL = 6, LOC_EVERY_S = 30, LOC_BYTES = 180;
 const C = { green: "#00ff00", cyan: "#35d0ff", gold: "#ffc94d", magenta: "#e24cf8" };
 
 // ---------- DOM ----------
@@ -158,10 +193,13 @@ const chart = $("chart"), cctx = chart.getContext("2d");
 const ui = {
   n: $("n"), range: $("range"), k: $("k"), ttl: $("ttl"), relay: $("relay"),
   walk: $("walk"), store: $("store"), heat: $("heat"), speed: $("speed"),
+  staff: $("staff"), anchors: $("anchors"), spacing: $("spacing"),
 };
 const fmt = v => v.toLocaleString("en-US");
 function syncLabels() {
-  $("nOut").textContent = fmt(+ui.n.value);
+  $("nOut").textContent = fmt(PRESETS[+ui.n.value]);
+  $("staffOut").textContent = "1 per " + fmt(+ui.staff.value);
+  $("spacingOut").textContent = ui.spacing.value + " m";
   $("rangeOut").textContent = ui.range.value + " m";
   $("kOut").textContent = ui.k.value;
   $("ttlOut").textContent = ui.ttl.value;
@@ -175,7 +213,9 @@ mapImg.onload = () => { mapReady = true; drawBackgroundCache(); };
 mapImg.src = "../app/src/main/assets/nibiru_map.webp";
 
 // ---------- State ----------
-let N = 0;
+// Nodes 0..NP-1 are festival-goers' phones; NP..NP+NA-1 are staff anchors (used only when anchorsOn).
+let N = 0, NP = 0, NA = 0, anchorsOn = false;
+let staffIdx = new Int32Array(0);
 let px, py, tx, ty, spd, mover;           // positions, walk targets, speeds
 let reachedAt, hop, ttlLeft, parent;      // message state per phone
 let adjStart, adj, nearest;               // undirected link graph (CSR)
@@ -203,19 +243,56 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // ---------- Crowd ----------
 function newCrowd() {
-  N = +ui.n.value;
-  px = new Float32Array(N); py = new Float32Array(N);
-  tx = new Float32Array(N); ty = new Float32Array(N);
-  spd = new Float32Array(N); mover = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
+  NP = PRESETS[+ui.n.value];
+  const pts = anchorPositions(); NA = pts.length;
+  const T = NP + NA;
+  px = new Float32Array(T); py = new Float32Array(T);
+  tx = new Float32Array(T); ty = new Float32Array(T);
+  spd = new Float32Array(T); mover = new Uint8Array(T);
+  for (let i = 0; i < NP; i++) {
     const [x, y] = crowdPoint(); px[i] = x; py[i] = y;
     mover[i] = rnd() < 0.35 ? 1 : 0;           // ~1/3 walking at any time, the rest dancing/queuing
     spd[i] = 0.6 + rnd() * 0.8;                 // m/s
     const [a, b] = crowdPoint(); tx[i] = a; ty[i] = b;
   }
+  placeAnchors(pts);
+  pickStaff();
+  anchorsOn = ui.anchors.checked; N = anchorsOn ? NP + NA : NP;
   clearMessage();
   topoDirty = true;
   rebuildTopology();
+}
+
+// Staff anchors: a grid every <spacing> m, each point moved to the nearest bar / stage / gate / food /
+// toilets within 40% of the spacing (that's where staff already are).
+function anchorPositions() {
+  const D = +ui.spacing.value, pts = [], used = new Set();
+  const spots = LM.filter(l => ["bar", "stage", "music", "entrance", "food", "toilets"].includes(l[2]));
+  for (let y = D / 2; y < WORLD_H; y += D) for (let x = D / 2; x < WORLD_W; x += D) {
+    let best = -1, bd = (0.4 * D) ** 2;
+    spots.forEach((l, k) => { const dx = l[0] * WORLD_W - x, dy = l[1] * WORLD_H - y, d = dx * dx + dy * dy; if (d < bd && !used.has(k)) { bd = d; best = k; } });
+    if (best >= 0) { used.add(best); pts.push([spots[best][0] * WORLD_W, spots[best][1] * WORLD_H]); } else pts.push([x, y]);
+  }
+  return pts;
+}
+function placeAnchors(pts) {
+  for (let a = 0; a < pts.length; a++) { px[NP + a] = pts[a][0]; py[NP + a] = pts[a][1]; mover[NP + a] = 0; }
+}
+// Spacing or on/off changed: same crowd, new anchors.
+function anchorsChanged() {
+  const pts = anchorPositions(), T = NP + pts.length;
+  const grow = a => { const b = new a.constructor(T); b.set(a.subarray(0, NP)); return b; };
+  px = grow(px); py = grow(py); tx = grow(tx); ty = grow(ty); spd = grow(spd); mover = grow(mover);
+  NA = pts.length; placeAnchors(pts);
+  anchorsOn = ui.anchors.checked; N = anchorsOn ? NP + NA : NP;
+  $("lgAnchor").style.display = anchorsOn ? "" : "none";
+  clearMessage(); topoDirty = true;
+}
+// Roaming staff: random phones in the crowd (security, medics, bar staff with the staff key).
+function pickStaff() {
+  const n = Math.max(1, Math.round(NP / +ui.staff.value)), mark = new Uint8Array(NP);
+  staffIdx = new Int32Array(n);
+  for (let k = 0; k < n; k++) { let j; do { j = (rnd() * NP) | 0; } while (mark[j]); mark[j] = 1; staffIdx[k] = j; }
 }
 
 // ---------- Link graph ----------
@@ -223,8 +300,11 @@ function newCrowd() {
 // and the app keeps at most K connections per phone, counting both directions (MAX_NEIGHBOURS).
 // 1) each phone gathers up to 3K random candidates in range (sampled in dense crowds, so this
 //    stays fast); 2) in random order, phones link while both still have a free slot.
-function rebuildTopology() {
+function rebuildTopology(withAnchors = anchorsOn) {
   K = +ui.k.value; RANGE = +ui.range.value;
+  N = withAnchors ? NP + NA : NP;
+  const S = withAnchors ? Math.max(K, K_ANCHOR) : K;     // link slots per row
+  const cap = i => i >= NP ? K_ANCHOR : K;
   const cell = RANGE, gx = Math.ceil(WORLD_W / cell), gy = Math.ceil(WORLD_H / cell);
   const cells = gx * gy, cellOf = new Int32Array(N), count = new Int32Array(cells + 1);
   for (let i = 0; i < N; i++) {
@@ -235,7 +315,7 @@ function rebuildTopology() {
   const start = count.slice(), items = new Int32Array(N), fill = count.slice(0, cells);
   for (let i = 0; i < N; i++) items[fill[cellOf[i]]++] = i;
 
-  const M = Math.min(24, 3 * K), SAMPLES = 80, R2 = RANGE * RANGE;
+  const M = Math.min(24, 3 * S), SAMPLES = 80, R2 = RANGE * RANGE;
   const cand = new Int32Array(N * M).fill(-1), ncand = new Uint8Array(N);
   const rs = new Int32Array(9), re = new Int32Array(9);
   for (let i = 0; i < N; i++) {
@@ -273,37 +353,39 @@ function rebuildTopology() {
     ncand[i] = n;
   }
   // link in random order while both phones have a free slot
-  const links = new Int32Array(N * K).fill(-1), deg = new Uint8Array(N);
+  const links = new Int32Array(N * S).fill(-1), deg = new Uint8Array(N);
   const order = new Int32Array(N); for (let i = 0; i < N; i++) order[i] = i;
   for (let i = N - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = order[i]; order[i] = order[j]; order[j] = t; }
   for (let o = 0; o < N; o++) {
     const i = order[o];
-    for (let q = 0; q < ncand[i] && deg[i] < K; q++) {
-      const j = cand[i * M + q]; if (deg[j] >= K) continue;
-      let dup = false; for (let z = 0; z < deg[i]; z++) if (links[i * K + z] === j) { dup = true; break; }
+    for (let q = 0; q < ncand[i] && deg[i] < cap(i); q++) {
+      const j = cand[i * M + q]; if (deg[j] >= cap(j)) continue;
+      let dup = false; for (let z = 0; z < deg[i]; z++) if (links[i * S + z] === j) { dup = true; break; }
       if (dup) continue;
-      links[i * K + deg[i]++] = j; links[j * K + deg[j]++] = i;
+      links[i * S + deg[i]++] = j; links[j * S + deg[j]++] = i;
     }
   }
   adjStart = new Int32Array(N + 1);
   for (let i = 0; i < N; i++) adjStart[i + 1] = adjStart[i] + deg[i];
   adj = new Int32Array(adjStart[N]);
-  for (let i = 0; i < N; i++) for (let z = 0; z < deg[i]; z++) adj[adjStart[i] + z] = links[i * K + z];
+  for (let i = 0; i < N; i++) for (let z = 0; z < deg[i]; z++) adj[adjStart[i] + z] = links[i * S + z];
   nearest = links;
   topoDirty = false;
   updateGraphStats();
 }
 
-function updateGraphStats() {
-  let iso = 0; for (let i = 0; i < N; i++) if (adjStart[i + 1] === adjStart[i]) iso++;
-  $("sLinks").textContent = (adj.length / Math.max(1, N)).toFixed(1);
-  $("sIso").textContent = (100 * iso / Math.max(1, N)).toFixed(1) + "%";
+function updateGraphStats() {   // phones only (not anchors)
+  let iso = 0, links = 0;
+  for (let i = 0; i < NP; i++) { const d = adjStart[i + 1] - adjStart[i]; links += d; if (!d) iso++; }
+  $("sLinks").textContent = (links / Math.max(1, NP)).toFixed(1);
+  $("sIso").textContent = (100 * iso / Math.max(1, NP)).toFixed(1) + "%";
 }
 
 // ---------- Message ----------
 function clearMessage() {
   reachedAt = new Float32Array(N).fill(-1); hop = new Int16Array(N); ttlLeft = new Int16Array(N); parent = new Int32Array(N).fill(-1);
   sender = -1; crew = []; frontier = []; simT = 0; nextHopT = 0; sending = false;
+  lastRebuildSim = 0;   // the clock restarts: without this, walking stops relinking until the old time is passed
   reachedCount = 0; txCount = 0; maxHop = 0; curve = [];
   renderCrew(); updateStats();
 }
@@ -312,7 +394,14 @@ function reach(j, from) {
   reachedAt[j] = simT; parent[j] = from;
   hop[j] = from < 0 ? 0 : hop[from] + 1; ttlLeft[j] = from < 0 ? (+ui.ttl.value + 1) : ttlLeft[from] - 1;
   if (hop[j] > maxHop) maxHop = hop[j];
-  reachedCount++;
+  if (j < NP) reachedCount++;
+}
+
+// Anchor a got the message: every other anchor has it at once (control-room network, no radio hop).
+function backbone(a, out) {
+  for (let b = NP; b < N; b++) if (reachedAt[b] < 0) {
+    reachedAt[b] = simT; parent[b] = a; hop[b] = hop[a]; ttlLeft[b] = ttlLeft[a]; out.push(b);
+  }
 }
 
 function sendMessage() {
@@ -321,15 +410,15 @@ function sendMessage() {
   const stages = LM.filter(l => l[2] === "stage" || l[2] === "music");
   const s = stages[(rnd() * stages.length) | 0];
   let best = 0, bd = 1e9;
-  for (let i = 0; i < N; i++) { const dx = px[i] - s[0] * WORLD_W, dy = py[i] - s[1] * WORLD_H, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+  for (let i = 0; i < NP; i++) { const dx = px[i] - s[0] * WORLD_W, dy = py[i] - s[1] * WORLD_H, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
   sender = best;
   for (let tries = 0; crew.length < 5 && tries < 200000; tries++) {
-    const j = (rnd() * N) | 0; if (j === sender || crew.includes(j)) continue;
+    const j = (rnd() * NP) | 0; if (j === sender || crew.includes(j)) continue;
     const d = Math.hypot(px[j] - px[sender], py[j] - py[sender]);
     if (d >= 60 && d <= 300) crew.push(j);
   }
   reach(sender, -1);
-  frontier = [sender]; sending = true; nextHopT = HOP_DELAY; curve.push([0, 1 / N]);
+  frontier = [sender]; sending = true; nextHopT = HOP_DELAY; curve.push([0, 1 / NP]);
   renderCrew();
 }
 
@@ -340,7 +429,7 @@ function hopStep() {
     if (i !== sender && p < 1 && rnd() > p) continue;
     const a = adjStart[i], b = adjStart[i + 1];
     txCount += b - a;
-    for (let e = a; e < b; e++) { const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); next.push(j); } }
+    for (let e = a; e < b; e++) { const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); next.push(j); if (j >= NP) backbone(j, next); } }
   }
   frontier = next;
 }
@@ -352,7 +441,7 @@ function storeForward() {
   for (let i = 0; i < N; i++) {
     if (reachedAt[i] < 0 || ttlLeft[i] <= 0 || simT - reachedAt[i] > STORE_S) continue;
     for (let e = adjStart[i]; e < adjStart[i + 1]; e++) {
-      const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); added.push(j); txCount++; }
+      const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); added.push(j); txCount++; if (j >= NP) backbone(j, added); }
     }
   }
   for (const j of added) frontier.push(j);
@@ -367,8 +456,8 @@ function walk(dt) {
     else { px[i] += dx / d * step; py[i] += dy / d * step; }
   }
   // people who stopped start walking again now and then
-  const wake = Math.max(1, (N * 0.002 * dt) | 0);
-  for (let w = 0; w < wake; w++) mover[(rnd() * N) | 0] = 1;
+  const wake = Math.max(1, (NP * 0.002 * dt) | 0);
+  for (let w = 0; w < wake; w++) mover[(rnd() * NP) | 0] = 1;
 }
 
 // ---------- Rendering ----------
@@ -398,7 +487,7 @@ function drawBackgroundCache() {
 
 function drawHeatmap() {
   const cellM = 15, gx = Math.ceil(WORLD_W / cellM), gy = Math.ceil(WORLD_H / cellM), cnt = new Uint16Array(gx * gy);
-  for (let i = 0; i < N; i++) cnt[Math.min(gx - 1, px[i] / cellM | 0) + Math.min(gy - 1, py[i] / cellM | 0) * gx]++;
+  for (let i = 0; i < NP; i++) cnt[Math.min(gx - 1, px[i] / cellM | 0) + Math.min(gy - 1, py[i] / cellM | 0) * gx]++;
   // scale to the 98th percentile of busy cells, so one packed cell doesn't wash out the rest
   const busy = Array.from(cnt).filter(v => v > 0).sort((a, b) => a - b);
   const max = Math.max(1, busy[Math.floor(busy.length * 0.98)] || 1);
@@ -422,10 +511,10 @@ function draw() {
   const r = Math.max(1.2, 1.1 * dpr);
   // not reached
   ctx.fillStyle = ui.heat.checked ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.42)";
-  for (let i = 0; i < N; i++) if (reachedAt[i] < 0) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
+  for (let i = 0; i < NP; i++) if (reachedAt[i] < 0) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
   // reached
   ctx.fillStyle = "rgba(0,255,0,0.75)";
-  for (let i = 0; i < N; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] >= 0.6) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
+  for (let i = 0; i < NP; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] >= 0.6) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
   // the wave: links used in the last moments + bright fresh phones
   ctx.strokeStyle = "rgba(0,255,0,0.55)"; ctx.lineWidth = dpr; ctx.beginPath();
   for (let i = 0; i < N; i++) {
@@ -434,7 +523,18 @@ function draw() {
   }
   ctx.stroke();
   ctx.fillStyle = "#00ff00";
-  for (let i = 0; i < N; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] < 0.6) ctx.fillRect(px[i] * scale - r, py[i] * scale - r, 2 * r, 2 * r);
+  for (let i = 0; i < NP; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] < 0.6) ctx.fillRect(px[i] * scale - r, py[i] * scale - r, 2 * r, 2 * r);
+  // staff phones + anchors
+  ctx.fillStyle = C.gold;
+  for (const j of staffIdx) ctx.fillRect(px[j] * scale - 1.5 * r, py[j] * scale - 1.5 * r, 3 * r, 3 * r);
+  if (anchorsOn) {
+    const h = 4 * dpr; ctx.lineWidth = dpr; ctx.strokeStyle = "#ffffff";
+    for (let a = NP; a < N; a++) {
+      const x = px[a] * scale, y = py[a] * scale;
+      ctx.fillStyle = reachedAt[a] >= 0 ? C.green : C.magenta;
+      ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeRect(x - h, y - h, 2 * h, 2 * h);
+    }
+  }
   // crew + sender rings
   for (const j of crew) ring(j, C.cyan, 7, reachedAt[j] >= 0);
   if (sender >= 0) ring(sender, C.green, 10, true);
@@ -469,7 +569,7 @@ function drawChart() {
 // ---------- Stats ----------
 function updateStats() {
   $("sReached").textContent = fmt(reachedCount);
-  $("sPct").textContent = N ? (100 * reachedCount / N).toFixed(1) + "%" : "0%";
+  $("sPct").textContent = NP ? (100 * reachedCount / NP).toFixed(1) + "%" : "0%";
   $("sHops").textContent = maxHop;
   $("sTx").textContent = fmt(txCount);
   $("clock").textContent = "t = " + (simT < 600 ? simT.toFixed(1) + " s" : (simT / 60).toFixed(1) + " min");
@@ -491,6 +591,102 @@ function renderCrewTimes() {
   });
 }
 
+// ---------- SOS comparison: roaming staff phones only vs + staff anchors ----------
+// Multi-source BFS from every staff phone (and every anchor, which share one network):
+// radio hops from each phone to the nearest place an SOS would be read. A packet with TTL t
+// travels at most t + 1 hops (like reach() above). A frozen moment: walking only helps.
+function staffDistances(withAnchors) {
+  const dist = new Int16Array(N).fill(-1), q = new Int32Array(N); let h = 0, t = 0;
+  for (const s of staffIdx) { dist[s] = 0; q[t++] = s; }
+  if (withAnchors) for (let a = NP; a < N; a++) { dist[a] = 0; q[t++] = a; }
+  while (h < t) {
+    const i = q[h++];
+    for (let e = adjStart[i]; e < adjStart[i + 1]; e++) { const j = adj[e]; if (dist[j] < 0) { dist[j] = dist[i] + 1; q[t++] = j; } }
+  }
+  return dist;
+}
+// Radio sends of one full flood from src with this TTL (the Router floods until TTL runs out).
+// Anchors relay like phones but don't re-flood an SOS over the backbone: they hand it to the control room.
+function floodSends(src, ttl) {
+  const depth = new Int16Array(N).fill(-1), q = new Int32Array(N); let h = 0, t = 0, sends = 0;
+  depth[src] = 0; q[t++] = src;
+  while (h < t) {
+    const i = q[h++], d = depth[i];
+    if (d > ttl) continue;                       // received with TTL 0: not relayed
+    sends += adjStart[i + 1] - adjStart[i];
+    for (let e = adjStart[i]; e < adjStart[i + 1]; e++) {
+      const j = adj[e]; if (depth[j] >= 0) continue;
+      depth[j] = d + 1; q[t++] = j;
+    }
+  }
+  return sends;
+}
+function sampleSenders(n) { const out = []; while (out.length < n) out.push((rnd() * NP) | 0); return out; }
+const MAXH = 40;
+function measure(withAnchors) {
+  rebuildTopology(withAnchors);
+  const dist = staffDistances(withAnchors), hist = new Float64Array(MAXH + 2);
+  for (let i = 0; i < NP; i++) { const d = dist[i]; hist[d < 0 || d > MAXH ? MAXH + 1 : d]++; }
+  const cdf = []; let acc = 0;
+  for (let d = 0; d <= MAXH; d++) { acc += hist[d]; cdf.push(acc / NP); }
+  const within = hops => cdf[Math.min(MAXH, hops)];
+  const firstAt = f => { const d = cdf.findIndex(v => v >= f); return d < 0 ? null : d; };
+  const d95 = firstAt(0.95), dMed = firstAt(0.5);
+  const senders = sampleSenders(NP >= 100000 ? 12 : 24);
+  const avgSends = ttl => senders.reduce((s, i) => s + floodSends(i, ttl), 0) / senders.length;
+  const ttl95 = d95 === null ? null : Math.max(1, d95 - 1);
+  return { cdf, ok16: within(SOS_TTL + 1), dMed, d95, ttl95, sends16: avgSends(SOS_TTL), sends95: ttl95 === null ? null : avgSends(ttl95) };
+}
+async function compareSos() {
+  $("cmpNote").textContent = "Measuring " + fmt(NP) + " phones…";
+  await new Promise(r => setTimeout(r, 30));
+  const wasOn = ui.anchors.checked;
+  const A = measure(false);
+  const locSends = sampleSenders(16).reduce((s, i) => s + floodSends(i, LOC_TTL), 0) / 16;
+  const B = measure(true);
+  N = wasOn ? NP + NA : NP; anchorsOn = wasOn; rebuildTopology(wasOn); clearMessage();
+  const sec = d => d === null ? "never" : (d * HOP_DELAY).toFixed(2) + " s";
+  const pct = f => (100 * f).toFixed(f > 0.999 ? 2 : 1) + "%";
+  const hops = d => d === null ? "&gt; " + MAXH : d + "";
+  const ttl = d => d === null ? "&gt; " + (MAXH - 1) : d + "";
+  const big = v => v === null ? "–" : v >= 10000 ? fmt(Math.round(v / 1000)) + "k" : fmt(Math.round(v));
+  $("cmpTable").innerHTML = `
+    <thead><tr><th>${fmt(NP)} phones</th><th>Staff phones only</th><th>+ ${NA} anchors</th></tr></thead>
+    <tbody>
+    <tr><td>Reach staff with TTL ${SOS_TTL}</td><td class="g">${pct(A.ok16)}</td><td class="m">${pct(B.ok16)}</td></tr>
+    <tr><td>Median time to staff</td><td>${sec(A.dMed)}</td><td>${sec(B.dMed)}</td></tr>
+    <tr><td>95% reached within</td><td>${hops(A.d95)} hops</td><td>${hops(B.d95)} hops</td></tr>
+    <tr><td>TTL needed for 95%</td><td>${ttl(A.ttl95)}</td><td>${ttl(B.ttl95)}</td></tr>
+    <tr><td>Radio sends / SOS, TTL ${SOS_TTL}</td><td>${big(A.sends16)}</td><td>${big(B.sends16)}</td></tr>
+    <tr><td>… with the TTL for 95%</td><td>${big(A.sends95)}</td><td>${big(B.sends95)}</td></tr>
+    </tbody>`;
+  $("cmpNote").innerHTML = `Every phone sends an SOS. Staff: <b>${fmt(staffIdx.length)}</b> phones (1 per ${fmt(+ui.staff.value)} people)` +
+    `; anchors every <b>${ui.spacing.value} m</b>. One frozen moment, 100% relaying; walking only helps.`;
+  const perSec = locSends / LOC_EVERY_S;
+  $("locLoad").innerHTML = `<b>Location sharing at this size:</b> each phone relays about <b>${perSec.toFixed(0)} packets/s</b>` +
+    ` (~${(perSec * LOC_BYTES / 1024).toFixed(1)} KB/s) if everyone shares every ${LOC_EVERY_S} s with TTL ${LOC_TTL}.`;
+  drawCmpChart(A.cdf, B.cdf);
+}
+function drawCmpChart(a, b) {
+  const cv = $("cmpChart"), w = cv.width = Math.round(cv.clientWidth * dpr), h = cv.height = Math.round(130 * dpr);
+  const g = cv.getContext("2d"), padL = 30 * dpr, padB = 18 * dpr, padT = 8 * dpr, maxX = 30;
+  const X = d => padL + d / maxX * (w - padL - 6 * dpr), Y = f => h - padB - f * (h - padB - padT);
+  g.clearRect(0, 0, w, h);
+  g.font = `${10 * dpr}px system-ui, sans-serif`; g.fillStyle = "rgba(255,255,255,0.48)"; g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 1;
+  for (const f of [0, 0.5, 1]) { g.beginPath(); g.moveTo(padL, Y(f)); g.lineTo(w, Y(f)); g.stroke(); g.fillText(f * 100 + "%", 0, Y(f) + 3 * dpr); }
+  for (const d of [0, 10, 20, 30]) g.fillText(d + (d === 30 ? " hops" : ""), X(d) - (d === 30 ? 30 * dpr : 3 * dpr), h - 4 * dpr);
+  // TTL 16 limit
+  g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = "rgba(255,255,255,0.35)";
+  g.beginPath(); g.moveTo(X(SOS_TTL + 1), padT); g.lineTo(X(SOS_TTL + 1), h - padB); g.stroke(); g.setLineDash([]);
+  g.fillText("TTL " + SOS_TTL, X(SOS_TTL + 1) + 4 * dpr, padT + 9 * dpr);
+  for (const [cdf, col] of [[a, C.gold], [b, C.magenta]]) {
+    g.strokeStyle = col; g.lineWidth = 2 * dpr; g.beginPath();
+    for (let d = 0; d <= maxX; d++) d ? g.lineTo(X(d), Y(cdf[d])) : g.moveTo(X(d), Y(cdf[d]));
+    g.stroke();
+  }
+}
+const rebuildGap = () => Math.max(250, NP / 150);   // ms between link rebuilds while walking (big crowds rebuild less often)
+
 // ---------- Main loop ----------
 let lastReal = performance.now(), lastStatsReal = 0;
 function frame(now) {
@@ -500,10 +696,10 @@ function frame(now) {
   if (walking) {
     walk(dt);
     // links change as people move: rebuild every simulated second, at most ~4x per real second
-    if (simT - lastRebuildSim >= 1 && now - lastRebuildReal > 250) { topoDirty = true; }
+    if (simT - lastRebuildSim >= 1 && now - lastRebuildReal > rebuildGap()) { topoDirty = true; }
   }
   if (sending || walking) simT += dt;
-  if (topoDirty && (now - lastRebuildReal > 250)) {
+  if (topoDirty && (now - lastRebuildReal > rebuildGap())) {
     rebuildTopology(); lastRebuildReal = now; lastRebuildSim = simT;
     if (sending && ui.store.checked) storeForward();
   }
@@ -511,7 +707,7 @@ function frame(now) {
     while (simT >= nextHopT && frontier.length) { hopStep(); nextHopT += HOP_DELAY; }
     if (!frontier.length) nextHopT = simT + HOP_DELAY;
     const last = curve[curve.length - 1];
-    if (!last || simT - last[0] > 0.1 || last[1] !== reachedCount / N) curve.push([simT, reachedCount / N]);
+    if (!last || simT - last[0] > 0.1 || last[1] !== reachedCount / NP) curve.push([simT, reachedCount / NP]);
     if (curve.length > 4000) curve = curve.filter((_, k) => k % 2 === 0);
   }
   draw();
@@ -520,7 +716,11 @@ function frame(now) {
 }
 
 // ---------- Wiring ----------
-for (const id of ["n", "range", "k", "ttl", "relay"]) ui[id].addEventListener("input", syncLabels);
+for (const id of ["n", "range", "k", "ttl", "relay", "staff", "spacing"]) ui[id].addEventListener("input", syncLabels);
+ui.staff.addEventListener("change", () => { pickStaff(); });
+ui.anchors.addEventListener("change", anchorsChanged);
+ui.spacing.addEventListener("change", anchorsChanged);
+$("compare").addEventListener("click", compareSos);
 ui.n.addEventListener("change", newCrowd);
 ui.range.addEventListener("change", () => { topoDirty = true; });
 ui.k.addEventListener("change", () => { topoDirty = true; });
