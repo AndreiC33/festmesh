@@ -191,7 +191,7 @@ private fun MapContent(venue: Venue) {
             modifier = Modifier.fillMaxSize().glassSource(mapHaze),
         )
 
-        // Top: mesh status + demo hint (hidden while the search is open)
+        // Top: mesh status (hidden while the search is open). Demo mode still moves "me" on a tap, without a hint.
         if (!searching) Column(
             Modifier.align(Alignment.TopStart).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,7 +201,6 @@ private fun MapContent(venue: Venue) {
                 alive = n > 0,
                 text = if (n > 0) "$n nearby · ${friends.size} in crew" else "Looking for phones",
             )
-            if (mode == LocationMode.DEMO) Tag("Demo · tap the map to move", color = Bp.Green)
         }
 
         // Right: jump to me (or the venue centre if there's no position yet), and search.
