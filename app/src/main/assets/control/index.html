@@ -244,18 +244,19 @@ let seenOnce = false;
 async function getState() {
   const r = await fetch("/state", { headers: { "X-Pair-Code": code }, cache: "no-store" });
   if (r.status === 401) { lockOut("Wrong code. Check the staff phone."); return null; }
+  if (r.status === 429) { lockOut("Too many wrong codes. Wait a minute, then try again."); return null; }
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
 
 async function coming(id) {
-  if (!/^\d{1,20}$/.test(id)) return;
+  if (!/^-?\d{1,20}$/.test(id)) return; // msgIds are signed 64-bit numbers, sent as strings
   pending.add(id); render();
   try {
     if (DEMO) { demoComing(id); }
     else {
       const r = await fetch(`/sos/${id}/coming`, { method: "POST", headers: { "X-Pair-Code": code } });
-      if (r.status === 401) { lockOut("Wrong code. Check the staff phone."); return; }
+      if (r.status === 401 || r.status === 429) { lockOut(r.status === 401 ? "Wrong code. Check the staff phone." : "Too many wrong codes. Wait a minute, then try again."); return; }
       if (!r.ok) throw new Error("HTTP " + r.status);
     }
     const a = state?.sos.find((x) => x.msgId === id);
@@ -490,7 +491,7 @@ function demoState() {
   const now = Math.floor(Date.now() / 1000);
   if (!demo) {
     demo = { start: now, sos: [
-      { msgId: "9000000001", fromName: "Maria", lat: 43.9474, lon: 28.6352, accuracyM: 12, battery: 23, timestamp: now - 140, hops: 4, status: "DELIVERED" },
+      { msgId: "-4611686018427387905", fromName: "Maria", lat: 43.9474, lon: 28.6352, accuracyM: 12, battery: 23, timestamp: now - 140, hops: 4, status: "DELIVERED" },
       { msgId: "9000000003", fromName: "Andrei P.", lat: 43.9490, lon: 28.6334, accuracyM: 8, battery: 70, timestamp: now - 900, hops: 2, status: "COMING" },
     ] };
   }
