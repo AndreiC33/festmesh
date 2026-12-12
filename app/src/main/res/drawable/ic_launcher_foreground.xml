@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FestMesh app icon: a green map pin linked to two mesh nodes. 108dp adaptive canvas, art inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- links from the pin tip to the nodes -->
+    <path
+        android:strokeColor="#FF00FF00"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,76 L33,70 M54,76 L75,70" />
+    <!-- nodes -->
+    <path android:fillColor="#FF00FF00" android:pathData="M33,64.5a5.5,5.5 0 1,0 0,11a5.5,5.5 0 1,0 0,-11z" />
+    <path android:fillColor="#FF00FF00" android:pathData="M75,64.5a5.5,5.5 0 1,0 0,11a5.5,5.5 0 1,0 0,-11z" />
+    <!-- pin -->
+    <path
+        android:fillColor="#FF00FF00"
+        android:pathData="M54,78C54,78 38,62.5 38,47a16,16 0,0 1,32 0C70,62.5 54,78 54,78z" />
+    <path android:fillColor="#FF050505" android:pathData="M54,40a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+</vector>

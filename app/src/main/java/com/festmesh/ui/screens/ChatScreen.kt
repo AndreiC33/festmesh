@@ -1,5 +1,9 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.HorizontalDivider
+import com.festmesh.ui.components.PulseDot
+import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,8 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -140,20 +142,40 @@ fun ChatScreen() {
     }
 
     Column(Modifier.fillMaxSize().background(Bp.Bg).imePadding()) {
-        // Header
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) {
-            SectionLabel("Crew chat")
-            Text(
-                cleanText(group?.name ?: "No crew yet", 32),
-                color = Bp.Label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-            )
-            val reach = when (stats.neighbours) {
-                0 -> "No phones in range: messages wait and go out when someone comes near"
-                1 -> "1 phone in range · messages hop phone to phone"
-                else -> "${stats.neighbours} phones in range · messages hop phone to phone"
+        // Header: crew name, the crew's faces, and whether anything is in range right now.
+        Row(
+            Modifier.fillMaxWidth().background(Bp.Surface).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    cleanText(group?.name ?: "No crew yet", 32),
+                    color = Bp.Label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PulseDot(alive = stats.neighbours > 0, modifier = Modifier.size(8.dp))
+                    Text(
+                        when (stats.neighbours) {
+                            0 -> "No one in range · messages wait"
+                            1 -> "1 phone in range"
+                            else -> "${stats.neighbours} phones in range"
+                        },
+                        color = if (stats.neighbours == 0) Bp.Gold else Bp.Label2, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
-            Text(reach, color = if (stats.neighbours == 0) Bp.Gold else Bp.Label2, style = MaterialTheme.typography.bodySmall)
+            // Up to 4 overlapping avatars of the crew.
+            Box {
+                friends.values.sortedByDescending { it.timestamp }.take(4).forEachIndexed { i, f ->
+                    FriendAvatar(
+                        f.name, Color(f.colorArgb), size = 30.dp,
+                        modifier = Modifier.padding(start = (i * 20).dp).border(2.dp, Bp.Surface, CircleShape),
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = Bp.Edge)
 
         LazyColumn(
             state = list,
@@ -163,18 +185,22 @@ fun ChatScreen() {
         ) {
             if (items.isEmpty()) {
                 item {
-                    Column(Modifier.fillMaxWidth().padding(top = 48.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(top = 64.dp, start = 32.dp, end = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(64.dp).background(Bp.Surface2, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(FmIcons.Chat, contentDescription = null, tint = Bp.Green, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.size(14.dp))
                         Text("No messages yet", color = Bp.Label, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.size(6.dp))
                         Text(
-                            "Write to your crew even with zero signal. Only people in your crew can read it.",
-                            color = Bp.Label3, style = MaterialTheme.typography.bodySmall,
+                            "Write to your crew even with zero signal. Only your crew can read it.",
+                            color = Bp.Label3, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
             items(items, key = { it.key }) { item ->
-                when (item) {
+                Box(Modifier.animateItem()) { when (item) {
                     is Item.Msg -> MessageBubble(item.m, mine = item.m.senderId == myId, color = colorOf(item.m.senderId), now = now)
                     is Item.Meet -> MeetCard(
                         p = item.p,
@@ -188,7 +214,7 @@ fun ChatScreen() {
                         now = now,
                     )
                     is Item.Sos -> SosCard(item.s, now)
-                }
+                } }
             }
         }
 
@@ -389,7 +415,7 @@ private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> U
                     .clickable(enabled = canSend) { send(text); text = "" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = if (canSend) Color.Black else Bp.Label3)
+                Icon(FmIcons.Send, contentDescription = "Send", tint = if (canSend) Color.Black else Bp.Label3, modifier = Modifier.size(22.dp))
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.theme.FmIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,9 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +53,7 @@ import com.festmesh.map.distanceMeters
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
 import com.festmesh.ui.components.FriendAvatar
+import com.festmesh.ui.components.PlaceBadge
 import com.festmesh.ui.components.Tag
 import com.festmesh.ui.model.ageLabel
 import com.festmesh.ui.model.freshness
@@ -110,7 +109,7 @@ fun MapSearchPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconCircle(onClick = { keyboard?.hide(); onClose() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search", tint = Bp.Label)
+                Icon(FmIcons.Back, contentDescription = "Close search", tint = Bp.Label)
             }
             Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
@@ -136,7 +135,7 @@ fun MapSearchPanel(
             }
             if (query.isNotEmpty() || category != null) {
                 IconCircle(onClick = { query = ""; category = null; focus.requestFocus() }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear", tint = Bp.Label2, modifier = Modifier.size(18.dp))
+                    Icon(FmIcons.Close, contentDescription = "Clear", tint = Bp.Label2, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -179,7 +178,7 @@ fun MapSearchPanel(
                         }
                         items(placeHits, key = { "p${it.landmark.id}" }) { h ->
                             ResultRow(
-                                leading = { PlaceBubble(h.landmark) },
+                                leading = { PlaceBadge(h.landmark, size = 36.dp) },
                                 title = h.landmark.name,
                                 detail = listOfNotNull(h.landmark.type.label, h.distanceM?.let { distanceLabel(it) }).joinToString(" · "),
                                 tag = if (h.nearest) "Nearest" else null,
@@ -206,24 +205,6 @@ private fun ResultRow(leading: @Composable () -> Unit, title: String, detail: St
             Text(detail, color = Bp.Label2, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         tag?.let { Tag(it, color = Bp.Green) }
-    }
-}
-
-/** Same look as the bubble on the map ("12" on purple, "A" on pink). */
-@Composable
-private fun PlaceBubble(lm: Landmark) {
-    val color = lm.color
-    if (color != null && (lm.label != null || lm.icon != null)) {
-        Box(Modifier.size(36.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
-            Text(
-                lm.label ?: lm.type.glyph, color = Color.White, fontWeight = FontWeight.Black,
-                fontSize = if ((lm.label?.length ?: 1) >= 2) 13.sp else 16.sp,
-            )
-        }
-    } else {
-        Box(Modifier.size(36.dp).background(Bp.Surface3, CircleShape), contentAlignment = Alignment.Center) {
-            Text(lm.type.glyph, fontSize = 18.sp)
-        }
     }
 }
 

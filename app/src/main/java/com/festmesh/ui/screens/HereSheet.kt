@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,9 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +105,7 @@ fun HereSheet(
             if (me != null) {
                 val nearest = venue.landmarks.minByOrNull { distanceMeters(me, it.position) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Place, contentDescription = null, tint = Bp.Green)
+                    Icon(FmIcons.Pin, contentDescription = null, tint = Bp.Green)
                     Text(
                         if (nearest != null) "Your spot · ${distanceLabel(distanceMeters(me, nearest.position))} from ${nearest.name}" else "Your spot",
                         style = MaterialTheme.typography.titleSmall,
@@ -119,7 +117,7 @@ fun HereSheet(
                     Modifier.fillMaxWidth().clip(BpShapes.Card).background(Bp.Surface2).border(1.dp, Bp.Edge2, BpShapes.Card).padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = Bp.Label)
+                    Icon(FmIcons.Sos, contentDescription = null, tint = Bp.Label)
                     Text(
                         if (demoMode) "No position yet. Close this and tap the map to set your spot."
                         else "No position yet. GPS is still looking for you.",
@@ -179,7 +177,7 @@ fun HereSheet(
                     onShared(nowSeconds())
                 },
                 enabled = me != null && wait == 0L,
-                icon = Icons.Filled.Place,
+                icon = FmIcons.Pin,
                 size = PillSize.L,
                 modifier = Modifier.fillMaxWidth(),
             )

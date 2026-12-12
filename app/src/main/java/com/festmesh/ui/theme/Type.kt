@@ -1,28 +1,33 @@
 package com.festmesh.ui.theme
 
-import android.graphics.Typeface
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import com.festmesh.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
  * beach-please.ro uses "Gravity" (condensed, all caps) for headings and "Geist" for everything else.
- *
- * TODO (app): bundle real font files in res/font and swap these two lines:
- *  - Display: a free Gravity look-alike (Anton or Bebas Neue)
- *  - Body: Geist (free, OFL licence)
- * Until then we use Android's built-in condensed + sans fonts.
+ *  - Display: Anton, a free Gravity look-alike (res/font/anton_regular.ttf, OFL)
+ *  - Body: Geist, variable weight (res/font/geist.ttf, OFL)
+ * Licences: assets/licenses/.
  */
-val DisplayFont: FontFamily = FontFamily(Typeface.create("sans-serif-condensed", Typeface.BOLD))
-val BodyFont: FontFamily = FontFamily.SansSerif
+val DisplayFont: FontFamily = FontFamily(Font(R.font.anton_regular, FontWeight.Normal))
+
+@OptIn(ExperimentalTextApi::class)
+private fun geist(w: Int) = Font(R.font.geist, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+
+val BodyFont: FontFamily = FontFamily(geist(400), geist(500), geist(600), geist(700), geist(800), geist(900))
 
 /** Display styles are meant for UPPERCASE text: call .uppercase() on the string (Compose has no text-transform). */
 val BpTypography = Typography(
-    displayLarge = TextStyle(fontFamily = DisplayFont, fontSize = 56.sp, lineHeight = 56.sp),
-    displayMedium = TextStyle(fontFamily = DisplayFont, fontSize = 44.sp, lineHeight = 46.sp),
-    headlineLarge = TextStyle(fontFamily = DisplayFont, fontSize = 34.sp, lineHeight = 36.sp),
+    displayLarge = TextStyle(fontFamily = DisplayFont, fontSize = 56.sp, lineHeight = 58.sp, letterSpacing = 0.5.sp),
+    displayMedium = TextStyle(fontFamily = DisplayFont, fontSize = 44.sp, lineHeight = 46.sp, letterSpacing = 0.5.sp),
+    headlineLarge = TextStyle(fontFamily = DisplayFont, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = 0.5.sp),
     headlineMedium = TextStyle(fontFamily = DisplayFont, fontSize = 28.sp, lineHeight = 30.sp),
     headlineSmall = TextStyle(fontFamily = DisplayFont, fontSize = 24.sp, lineHeight = 26.sp),
 

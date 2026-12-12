@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      App theme for the manifest (android:theme="@style/Theme.FestMesh"): dark from the very first
+      frame, launch screen with the logo, dark system bars. Compose draws everything after that.
+    -->
+    <style name="Theme.FestMesh" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_screen</item>
+        <item name="android:statusBarColor">@color/fm_bg</item>
+        <item name="android:navigationBarColor">@color/fm_surface</item>
+        <item name="android:colorAccent">@color/fm_green</item>
+    </style>
+</resources>

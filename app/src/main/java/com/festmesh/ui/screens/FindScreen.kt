@@ -1,5 +1,10 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.theme.FmIcons
+import com.festmesh.ui.components.SpotBadge
+import com.festmesh.ui.components.PlaceBadge
+import com.festmesh.map.MapSpot
+import com.festmesh.map.Landmark
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,8 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,6 +77,8 @@ data class FindTarget(
     val accuracyM: Int? = null,
     val isPlace: Boolean = false,
     val placeLabel: String? = null, // bubble text for places ("A", "12")
+    val landmark: Landmark? = null,  // when finding a place: drawn as its map bubble
+    val spotKind: MapSpot.Kind? = null, // when finding a shared spot (meet, SOS, I'm here)
 )
 
 /**
@@ -132,7 +137,11 @@ fun FindScreen(target: FindTarget, me: GeoPoint?, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // Who / what
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (target.isPlace) {
+                if (target.landmark != null) {
+                    PlaceBadge(target.landmark, size = 44.dp)
+                } else if (target.spotKind != null) {
+                    SpotBadge(target.spotKind, size = 44.dp)
+                } else if (target.isPlace) {
                     Box(Modifier.size(44.dp).background(target.color, CircleShape), contentAlignment = Alignment.Center) {
                         Text(target.placeLabel ?: "•", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
                     }
@@ -146,7 +155,7 @@ fun FindScreen(target: FindTarget, me: GeoPoint?, onClose: () -> Unit) {
                 Box(
                     Modifier.size(44.dp).background(Bp.Surface2, CircleShape).clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Close, contentDescription = "Close", tint = Bp.Label) }
+                ) { Icon(FmIcons.Close, contentDescription = "Close", tint = Bp.Label) }
             }
 
             if (target.freshness == Freshness.STALE) {

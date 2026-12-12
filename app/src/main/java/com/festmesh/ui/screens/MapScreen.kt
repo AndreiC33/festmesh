@@ -1,6 +1,15 @@
 package com.festmesh.ui.screens
 
-import androidx.compose.material.icons.filled.Search
+import com.festmesh.ui.theme.FmIcons
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
+import com.festmesh.ui.components.SpotBadge
+import com.festmesh.ui.components.PlaceBadge
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -23,10 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -177,7 +182,7 @@ private fun MapContent(venue: Venue) {
             val n = stats.neighbours
             StatusPill(
                 alive = n > 0,
-                text = if (n > 0) "Mesh · $n nearby · ${friends.size} in crew" else "Searching for phones…",
+                text = if (n > 0) "$n nearby · ${friends.size} in crew" else "Looking for phones",
             )
             if (mode == LocationMode.DEMO) Tag("Demo · tap the map to move", color = Bp.Green)
         }
@@ -185,14 +190,17 @@ private fun MapContent(venue: Venue) {
         // Right: jump to me (or the venue centre if there's no position yet), and search.
         // Search is a small round button until tapped, so it never covers the map for nothing.
         if (!searching) Column(
-            Modifier.align(Alignment.TopEnd).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.TopEnd).padding(16.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Bp.Surface.copy(alpha = 0.92f))
+                .border(1.dp, Bp.Edge2, RoundedCornerShape(24.dp)),
         ) {
-            RoundButton(onClick = { focus(me ?: venue.center) }) {
-                Icon(Icons.Filled.LocationOn, contentDescription = "Centre on me", tint = Bp.Green)
+            ControlCell(onClick = { focus(me ?: venue.center) }) {
+                Icon(FmIcons.Locate, contentDescription = "Centre on me", tint = Bp.Green, modifier = Modifier.size(22.dp))
             }
-            RoundButton(onClick = { selection = null; searching = true }) {
-                Icon(Icons.Filled.Search, contentDescription = "Search the map", tint = Bp.Label)
+            Box(Modifier.size(width = 48.dp, height = 1.dp).background(Bp.Edge2))
+            ControlCell(onClick = { selection = null; searching = true }) {
+                Icon(FmIcons.Search, contentDescription = "Search the map", tint = Bp.Label, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -222,15 +230,24 @@ private fun MapContent(venue: Venue) {
                 Snackbar(data, containerColor = Bp.Surface3, contentColor = Bp.Label, shape = BpShapes.Card)
             }
 
-            when (val s = selection) {
-                is MapSelection.OfFriend -> friendsMap[s.senderId]?.let { f ->
-                    FriendCard(f, me, now, onClose = { selection = null }, onFind = { finding = s }, Modifier.padding(horizontal = 16.dp))
-                }
-                is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == s.id }?.let { lm ->
-                    LandmarkCard(lm, me, onClose = { selection = null }, onFind = { finding = s }, Modifier.padding(horizontal = 16.dp))
-                }
-                null -> spot?.let { sp ->
-                    SpotCard(sp, me, onClose = { spot = null }, onFind = { findSpot = sp }, Modifier.padding(horizontal = 16.dp))
+            // Cards slide up and fade instead of popping in; switching between two cards cross-fades.
+            AnimatedContent(
+                targetState = selection ?: spot,
+                transitionSpec = {
+                    (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith fadeOut(tween(120)) using
+                        SizeTransform(clip = false)
+                },
+                label = "card",
+            ) { target ->
+                when (target) {
+                    is MapSelection.OfFriend -> friendsMap[target.senderId]?.let { f ->
+                        FriendCard(f, me, now, onClose = { selection = null }, onFind = { finding = target }, Modifier.padding(horizontal = 16.dp))
+                    }
+                    is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == target.id }?.let { lm ->
+                        LandmarkCard(lm, me, onClose = { selection = null }, onFind = { finding = target }, Modifier.padding(horizontal = 16.dp))
+                    }
+                    is MapSpot -> SpotCard(target, me, onClose = { spot = null }, onFind = { findSpot = target }, Modifier.padding(horizontal = 16.dp))
+                    else -> Box(Modifier.fillMaxWidth())
                 }
             }
 
@@ -241,17 +258,18 @@ private fun MapContent(venue: Venue) {
                 ) {
                     // First chip: plan a fair meet-up for the whole crew.
                     item(key = "meetup") {
-                        Text(
-                            "Meet up",
-                            color = Color.Black,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
+                        Row(
+                            Modifier.height(48.dp)
                                 .clip(BpShapes.Pill)
                                 .background(Bp.Gold)
                                 .clickable(role = Role.Button) { meetUp = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(FmIcons.Flag, contentDescription = null, tint = Bp.OnAccent, modifier = Modifier.size(18.dp))
+                            Text("MEET UP", color = Bp.OnAccent, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     // Freshest first: the people you can actually find right now.
                     items(friends.sortedByDescending { it.timestamp }, key = { it.senderId }) { f ->
@@ -266,7 +284,7 @@ private fun MapContent(venue: Venue) {
             PillButton(
                 "I'm here",
                 onClick = { showHere = true },
-                icon = Icons.Filled.Place,
+                icon = FmIcons.Pin,
                 size = PillSize.L,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
@@ -297,7 +315,7 @@ private fun MapContent(venue: Venue) {
                     position = lm.position,
                     subtitle = lm.type.label,
                     isPlace = true,
-                    placeLabel = lm.label ?: lm.type.glyph,
+                    landmark = lm,
                 ),
                 me = me,
                 onClose = { finding = null },
@@ -314,7 +332,7 @@ private fun MapContent(venue: Venue) {
                 position = sp.position,
                 subtitle = sp.subtitle ?: "",
                 isPlace = true,
-                placeLabel = if (sp.kind == MapSpot.Kind.SOS) "!" else "•",
+                spotKind = sp.kind,
             ),
             me = me,
             onClose = { findSpot = null },
@@ -369,7 +387,7 @@ private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit,
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (me != null) Tag("${distanceLabel(distanceMeters(me, f.position))} from you")
             Spacer(Modifier.weight(1f))
-            PillButton("Find ${f.name}", onClick = onFind, size = PillSize.S)
+            PillButton("Find ${f.name}", onClick = onFind, size = PillSize.S, icon = FmIcons.Navigate)
         }
     }
 }
@@ -379,17 +397,7 @@ private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFin
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // Same bubble as on the map ("A", "12" in purple / pink), so the card and the map match.
-            if (lm.color != null && (lm.label != null || lm.icon != null)) {
-                Box(Modifier.size(44.dp).background(lm.color, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(
-                        lm.label ?: lm.type.glyph,
-                        color = Color.White, fontWeight = FontWeight.Black,
-                        fontSize = if ((lm.label?.length ?: 1) >= 2) 17.sp else 20.sp,
-                    )
-                }
-            } else {
-                Text(lm.type.glyph, style = MaterialTheme.typography.headlineMedium)
-            }
+            PlaceBadge(lm, size = 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(lm.name.uppercase(), style = MaterialTheme.typography.headlineSmall, color = Bp.Label)
                 val parts = listOfNotNull(lm.type.label, me?.let { "${distanceLabel(distanceMeters(it, lm.position))} from you" })
@@ -399,7 +407,7 @@ private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFin
         }
         Row {
             Spacer(Modifier.weight(1f))
-            PillButton("Take me there", onClick = onFind, size = PillSize.S, variant = PillVariant.QUIET)
+            PillButton("Take me there", onClick = onFind, size = PillSize.S, variant = PillVariant.QUIET, icon = FmIcons.Navigate)
         }
     }
 }
@@ -416,12 +424,7 @@ private fun SpotCard(sp: MapSpot, me: GeoPoint?, onClose: () -> Unit, onFind: ()
     val color = spotColor(sp.kind)
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
-                Text(
-                    when (sp.kind) { MapSpot.Kind.SOS -> "!"; MapSpot.Kind.MEET -> "⚑"; MapSpot.Kind.HERE -> "📍" },
-                    color = Color.Black, fontWeight = FontWeight.Black, fontSize = 20.sp,
-                )
-            }
+            SpotBadge(sp.kind, size = 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(sp.title, style = MaterialTheme.typography.titleLarge, color = Bp.Label)
                 val parts = listOfNotNull(sp.subtitle, me?.let { "${distanceLabel(distanceMeters(it, sp.position))} from you" })
@@ -432,7 +435,7 @@ private fun SpotCard(sp: MapSpot, me: GeoPoint?, onClose: () -> Unit, onFind: ()
         Row {
             Spacer(Modifier.weight(1f))
             PillButton(
-                "Take me there", onClick = onFind, size = PillSize.S,
+                "Take me there", onClick = onFind, size = PillSize.S, icon = FmIcons.Navigate,
                 variant = if (sp.kind == MapSpot.Kind.SOS) PillVariant.DANGER else PillVariant.PRIMARY,
             )
         }
@@ -444,7 +447,12 @@ private fun CloseButton(onClick: () -> Unit) {
     Box(
         Modifier.size(36.dp).clip(CircleShape).background(Bp.Surface3).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Close, contentDescription = "Close", tint = Bp.Label2, modifier = Modifier.size(18.dp)) }
+    ) { Icon(FmIcons.Close, contentDescription = "Close", tint = Bp.Label2, modifier = Modifier.size(18.dp)) }
+}
+
+@Composable
+private fun ControlCell(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
