@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +37,6 @@ import com.festmesh.model.GeoPoint
 import com.festmesh.ui.model.Nav
 import com.festmesh.notify.Notifier
 import com.festmesh.ui.screens.ChatScreen
-import com.festmesh.ui.screens.DesignGalleryScreen
 import com.festmesh.ui.screens.GroupScreen
 import com.festmesh.ui.screens.MapScreen
 import com.festmesh.ui.screens.MeshDebugScreen
@@ -63,7 +61,6 @@ enum class Tab(val label: String, val icon: ImageVector) {
     CHAT("Chat", Icons.Filled.Email),
     GROUP("Crew", Icons.Filled.Person),
     MESH("Mesh", Icons.Filled.Settings),
-    DESIGN("Design", Icons.Filled.Star), // TODO (app): temporary review tab, remove before the demo
 }
 
 @Composable
@@ -146,7 +143,6 @@ fun FestMeshApp() {
                 Tab.CHAT -> ChatScreen()
                 Tab.GROUP -> GroupScreen()
                 Tab.MESH -> MeshDebugScreen()
-                Tab.DESIGN -> DesignGalleryScreen()
             }
         }
     }

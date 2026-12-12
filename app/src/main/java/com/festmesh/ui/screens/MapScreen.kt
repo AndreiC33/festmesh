@@ -64,6 +64,8 @@ import com.festmesh.ui.components.FriendAvatar
 import com.festmesh.ui.components.FriendChip
 import com.festmesh.ui.components.PillButton
 import com.festmesh.ui.components.PillSize
+import androidx.compose.foundation.layout.Spacer
+import com.festmesh.ui.components.PillVariant
 import com.festmesh.ui.components.StatusPill
 import com.festmesh.ui.components.Tag
 import com.festmesh.ui.model.Nav
@@ -112,6 +114,7 @@ private fun MapContent(venue: Venue) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var selection by remember { mutableStateOf<MapSelection?>(null) }
+    var finding by remember { mutableStateOf<MapSelection?>(null) }
     var showHere by rememberSaveable { mutableStateOf(false) }
     var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
 
@@ -176,10 +179,10 @@ private fun MapContent(venue: Venue) {
 
             when (val s = selection) {
                 is MapSelection.OfFriend -> friendsMap[s.senderId]?.let { f ->
-                    FriendCard(f, me, now, onClose = { selection = null }, Modifier.padding(horizontal = 16.dp))
+                    FriendCard(f, me, now, onClose = { selection = null }, onFind = { finding = s }, Modifier.padding(horizontal = 16.dp))
                 }
                 is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == s.id }?.let { lm ->
-                    LandmarkCard(lm, me, onClose = { selection = null }, Modifier.padding(horizontal = 16.dp))
+                    LandmarkCard(lm, me, onClose = { selection = null }, onFind = { finding = s }, Modifier.padding(horizontal = 16.dp))
                 }
                 null -> Unit
             }
@@ -209,6 +212,39 @@ private fun MapContent(venue: Venue) {
         }
     }
 
+    // Full-screen compass towards the friend / place. Friend positions keep updating while open.
+    when (val f = finding) {
+        is MapSelection.OfFriend -> friendsMap[f.senderId]?.let { fr ->
+            FindScreen(
+                FindTarget(
+                    name = fr.name,
+                    color = Color(fr.colorArgb),
+                    position = fr.position,
+                    subtitle = listOf((if (fr.isManual) "shared " else "seen ") + ageLabel(now, fr.timestamp), hopsLabel(fr.hops)).joinToString(" · "),
+                    freshness = freshness(now, fr.timestamp),
+                    accuracyM = fr.accuracyM,
+                ),
+                me = me,
+                onClose = { finding = null },
+            )
+        } ?: run { finding = null }
+        is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == f.id }?.let { lm ->
+            FindScreen(
+                FindTarget(
+                    name = lm.name,
+                    color = lm.color ?: Bp.Magenta,
+                    position = lm.position,
+                    subtitle = lm.type.label,
+                    isPlace = true,
+                    placeLabel = lm.label ?: lm.type.glyph,
+                ),
+                me = me,
+                onClose = { finding = null },
+            )
+        } ?: run { finding = null }
+        null -> Unit
+    }
+
     if (showHere) {
         HereSheet(
             venue = venue,
@@ -226,7 +262,7 @@ private fun MapContent(venue: Venue) {
 }
 
 @Composable
-private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             FriendAvatar(f.name, Color(f.colorArgb), size = 44.dp, fresh = freshness(now, f.timestamp))
@@ -244,14 +280,16 @@ private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit,
         f.note?.let {
             Text("“$it”", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic, color = Bp.Magenta)
         }
-        if (me != null) {
-            Tag("${distanceLabel(distanceMeters(me, f.position))} from you")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (me != null) Tag("${distanceLabel(distanceMeters(me, f.position))} from you")
+            Spacer(Modifier.weight(1f))
+            PillButton("Find ${f.name}", onClick = onFind, size = PillSize.S)
         }
     }
 }
 
 @Composable
-private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // Same bubble as on the map ("A", "12" in purple / pink), so the card and the map match.
@@ -272,6 +310,10 @@ private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, modif
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
             }
             CloseButton(onClose)
+        }
+        Row {
+            Spacer(Modifier.weight(1f))
+            PillButton("Take me there", onClick = onFind, size = PillSize.S, variant = PillVariant.QUIET)
         }
     }
 }
