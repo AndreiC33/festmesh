@@ -50,8 +50,9 @@ object CrowdMesh {
 
     /** Runs while the mesh runs (Mesh.start launches it). */
     suspend fun loop(context: Context, transport: MeshTransport) {
-        val venue = try { Venue.cached(context) } catch (e: Exception) {
-            MeshLog.add("crowd: can't load venue.json (${e.message}), crowd counts off")
+        val venue = runCatching { Venue.cached(context) }.getOrNull()
+        if (venue == null) {
+            MeshLog.add("crowd: can't load venue.json, crowd counts off")
             return
         }
         while (true) {
@@ -130,7 +131,8 @@ object CrowdMesh {
             .map { it to sketches[it]!!.entries.filter { (z, r) -> z in 0..255 && r.any { v -> v > 0 } } }
             .filter { it.second.isNotEmpty() }
         if (epochs.isEmpty()) return null
-        val size = 2 + epochs.sumOf { 5 + it.second.size.coerceAtMost(255) * (1 + PACKED) }
+        var size = 2
+        for ((_, zones) in epochs) size += 5 + minOf(zones.size, 255) * (1 + PACKED)
         val b = ByteBuffer.allocate(size).put(MAGIC).put(epochs.size.toByte())
         for ((e, zones) in epochs) {
             val list = zones.take(255)
