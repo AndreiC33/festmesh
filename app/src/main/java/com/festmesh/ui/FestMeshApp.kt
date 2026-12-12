@@ -35,6 +35,8 @@ import com.festmesh.state.AppState
 import com.festmesh.ui.model.Session
 import com.festmesh.model.GeoPoint
 import com.festmesh.ui.model.Nav
+import com.festmesh.ui.model.cleanText
+import com.festmesh.map.MapSpot
 import com.festmesh.notify.Notifier
 import com.festmesh.ui.screens.ChatScreen
 import com.festmesh.ui.screens.GroupScreen
@@ -88,7 +90,13 @@ fun FestMeshApp() {
             "chat" -> Nav.open.value = Nav.Target.CHAT
             "map" -> {
                 if (i.hasExtra(Notifier.EXTRA_LAT)) {
-                    Nav.showOnMap(GeoPoint(i.getDoubleExtra(Notifier.EXTRA_LAT, 0.0), i.getDoubleExtra(Notifier.EXTRA_LON, 0.0)))
+                    // Our own PendingIntent (immutable), but still treat the strings as display text only.
+                    Nav.showOnMap(
+                        GeoPoint(i.getDoubleExtra(Notifier.EXTRA_LAT, 0.0), i.getDoubleExtra(Notifier.EXTRA_LON, 0.0)),
+                        cleanText(i.getStringExtra(Notifier.EXTRA_TITLE) ?: "Shared spot", 60),
+                        i.getStringExtra(Notifier.EXTRA_SUB)?.let { cleanText(it, 80) },
+                        MapSpot.Kind.entries.firstOrNull { it.name == i.getStringExtra(Notifier.EXTRA_KIND) } ?: MapSpot.Kind.MEET,
+                    )
                 } else {
                     Nav.open.value = Nav.Target.MAP
                 }

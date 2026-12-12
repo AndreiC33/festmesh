@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.festmesh.map.MapSpot
 import com.festmesh.map.Venue
 import com.festmesh.mesh.MeshApi
 import com.festmesh.model.ChatMessage
@@ -70,6 +71,7 @@ import com.festmesh.ui.model.ageLabel
 import com.festmesh.ui.model.cleanText
 import com.festmesh.ui.model.hopsLabel
 import com.festmesh.ui.model.nameBytes
+import com.festmesh.ui.model.nowSeconds
 import com.festmesh.ui.model.rememberNowSeconds
 import com.festmesh.ui.theme.Bp
 import com.festmesh.ui.theme.BpShapes
@@ -104,6 +106,7 @@ fun ChatScreen() {
     val myPos by AppState.myPosition.collectAsStateWithLifecycle()
     val now = rememberNowSeconds(15_000)
     val myId = me?.senderId
+    var meetUp by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val venue = remember { runCatching { Venue.cached(context) }.getOrNull() }
 
@@ -193,8 +196,10 @@ fun ChatScreen() {
             canMeet = myPos != null,
             onSend = { MeshApi.sendMessage(it) },
             onMeet = { myPos?.let { pos -> MeshApi.dropMeetPoint(pos, meetLabel(venue, pos)) } },
+            onMeetUp = { meetUp = true },
         )
     }
+    if (meetUp) MeetSheet(onSent = { meetUp = false }, onDismiss = { meetUp = false })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -276,7 +281,7 @@ private fun MeetCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FriendAvatar(fromName, color, size = 30.dp)
+            FriendAvatar(if (mine) AppState.me.value?.name ?: fromName else fromName, color, size = 30.dp)
             Column(Modifier.weight(1f)) {
                 Text(
                     if (mine) "You asked to meet" else "$fromName wants to meet",
@@ -303,7 +308,17 @@ private fun MeetCard(
                     variant = PillVariant.GOLD, size = PillSize.S, enabled = !iAmComing,
                 )
             }
-            PillButton("Show on map", onClick = { Nav.showOnMap(p.position) }, variant = PillVariant.QUIET, size = PillSize.S)
+            PillButton(
+                "Show on map",
+                onClick = {
+                    Nav.showOnMap(
+                        p.position, cleanText(p.label, 60),
+                        (if (mine) "You asked" else "$fromName asked") + " · " + (p.meetAt?.let { "at ${clock(it)}" } ?: "ASAP"),
+                        MapSpot.Kind.MEET,
+                    )
+                },
+                variant = PillVariant.QUIET, size = PillSize.S,
+            )
         }
     }
 }
@@ -319,12 +334,16 @@ private fun SosCard(s: Alerts.Sos, now: Long) {
     ) {
         Text("SOS · ${cleanText(s.fromName, 20)} needs help", color = Bp.Red, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
         Text("Received ${ageLabel(now, s.receivedAt)}. Go there or tell festival staff.", color = Bp.Label2, style = MaterialTheme.typography.bodySmall)
-        PillButton("Show on map", onClick = { Nav.showOnMap(s.position) }, variant = PillVariant.DANGER, size = PillSize.S)
+        PillButton(
+            "Show on map",
+            onClick = { Nav.showOnMap(s.position, "SOS · ${cleanText(s.fromName, 20)}", "Needs help · ${ageLabel(nowSeconds(), s.receivedAt)}", MapSpot.Kind.SOS) },
+            variant = PillVariant.DANGER, size = PillSize.S,
+        )
     }
 }
 
 @Composable
-private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> Unit) {
+private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> Unit, onMeetUp: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     fun send(t: String) {
         val clean = cleanText(t, CHAT_MAX_BYTES).trim()
@@ -336,7 +355,8 @@ private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> U
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickChip("Meet at my spot", Bp.Gold, enabled = canMeet, onClick = onMeet)
+            QuickChip("Meet up", Bp.Gold, onClick = onMeetUp)
+            QuickChip("Meet at my spot", Bp.Label2, enabled = canMeet, onClick = onMeet)
             QuickReplies.forEach { q -> QuickChip(q, Bp.Label2, onClick = { send(q) }) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

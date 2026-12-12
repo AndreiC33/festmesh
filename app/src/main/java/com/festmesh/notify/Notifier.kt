@@ -17,6 +17,7 @@ import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.festmesh.MainActivity
 import com.festmesh.R
+import com.festmesh.map.MapSpot
 import com.festmesh.mesh.MeshApi
 import com.festmesh.model.ChatMessage
 import com.festmesh.model.Friend
@@ -49,6 +50,9 @@ object Notifier {
     const val EXTRA_OPEN = "festmesh.open"     // "chat" | "map"
     const val EXTRA_LAT = "festmesh.lat"
     const val EXTRA_LON = "festmesh.lon"
+    const val EXTRA_TITLE = "festmesh.title"
+    const val EXTRA_SUB = "festmesh.sub"
+    const val EXTRA_KIND = "festmesh.kind"
 
     private const val CH_SOS = "sos"
     private const val CH_MEET = "meet"
@@ -113,7 +117,7 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVibrate(longArrayOf(0, 600, 200, 600, 200, 600))
-            .setContentIntent(openMap(ctx, at, idFor("sos:$name")))
+            .setContentIntent(openMap(ctx, MapSpot(at, "SOS · $name", "Needs help", MapSpot.Kind.SOS), idFor("sos:$name")))
             .setAutoCancel(true))
     }
 
@@ -133,7 +137,7 @@ object Notifier {
             .setContentText(clean(p.label, 60))
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openMap(ctx, p.position, id))
+            .setContentIntent(openMap(ctx, MapSpot(p.position, clean(p.label, 60), "$name asked · ASAP", MapSpot.Kind.MEET), id))
             .addAction(0, "On my way", coming)
             .setAutoCancel(true))
     }
@@ -169,7 +173,7 @@ object Notifier {
             .setColor(Color.parseColor("#E24CF8"))
             .setContentTitle("$name is here")
             .setContentText(listOfNotNull(note, hopsLabel(f.hops)).joinToString(" · "))
-            .setContentIntent(openMap(ctx, f.position, id))
+            .setContentIntent(openMap(ctx, MapSpot(f.position, "$name is here", note, MapSpot.Kind.HERE), id))
             .setAutoCancel(true))
     }
 
@@ -212,10 +216,12 @@ object Notifier {
     private fun openChat(ctx: Context): PendingIntent =
         PendingIntent.getActivity(ctx, ID_CHAT, launch(ctx).putExtra(EXTRA_OPEN, "chat"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun openMap(ctx: Context, at: GeoPoint, requestCode: Int): PendingIntent =
+    private fun openMap(ctx: Context, spot: MapSpot, requestCode: Int): PendingIntent =
         PendingIntent.getActivity(
             ctx, requestCode,
-            launch(ctx).putExtra(EXTRA_OPEN, "map").putExtra(EXTRA_LAT, at.lat).putExtra(EXTRA_LON, at.lon),
+            launch(ctx).putExtra(EXTRA_OPEN, "map")
+                .putExtra(EXTRA_LAT, spot.position.lat).putExtra(EXTRA_LON, spot.position.lon)
+                .putExtra(EXTRA_TITLE, spot.title).putExtra(EXTRA_SUB, spot.subtitle).putExtra(EXTRA_KIND, spot.kind.name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

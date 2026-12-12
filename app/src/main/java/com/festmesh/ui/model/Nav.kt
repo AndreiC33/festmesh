@@ -1,5 +1,6 @@
 package com.festmesh.ui.model
 
+import com.festmesh.map.MapSpot
 import com.festmesh.model.GeoPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -14,14 +15,17 @@ object Nav {
     /** Tab to switch to; the app shell consumes it (sets it back to null). */
     val open = MutableStateFlow<Target?>(null)
 
-    /** Spot to centre the map on; MapScreen consumes it. */
-    val focus = MutableStateFlow<GeoPoint?>(null)
+    /** Spot to centre on and highlight; MapScreen consumes it. */
+    val focus = MutableStateFlow<MapSpot?>(null)
 
     /** True while the Chat tab is visible and the app is in front. */
     @Volatile var chatVisible: Boolean = false
 
-    fun showOnMap(at: GeoPoint) {
-        focus.value = at
+    fun showOnMap(spot: MapSpot) {
+        focus.value = spot
         open.value = Target.MAP
     }
+
+    fun showOnMap(at: GeoPoint, title: String, subtitle: String? = null, kind: MapSpot.Kind = MapSpot.Kind.MEET) =
+        showOnMap(MapSpot(at, title, subtitle, kind))
 }

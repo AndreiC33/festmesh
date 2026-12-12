@@ -157,6 +157,8 @@ fun FestivalMap(
     onTapEmpty: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier,
     showTapAreas: Boolean = false, // debug: outline every landmark's tap area to check positions
+    meetSpots: List<GeoPoint> = emptyList(), // active meet points: small gold pins
+    spot: MapSpot? = null,                   // "Show on map" target: big pulsing pin
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -262,6 +264,10 @@ fun FestivalMap(
             )
         }
 
+        meetSpots.forEach { m ->
+            if (spot == null || spot.position != m) drawSpotPin(camera.toScreen(venue.projection.toPixel(m)), Bp.Gold, dp, pulse = null, scale = 0.75f)
+        }
+
         if (me != null) drawMe(camera.toScreen(venue.projection.toPixel(me)), dp, pulse)
 
         // Stale pins underneath, fresh on top, the selected one above all.
@@ -271,7 +277,44 @@ fun FestivalMap(
                 val p = camera.toScreen(venue.projection.toPixel(f.position))
                 drawFriend(f, p, dp, measurer, nowSec, selection == MapSelection.OfFriend(f.senderId))
             }
+
+        // The highlighted spot goes on top of everything: it's what the user asked to see.
+        spot?.let {
+            val color = when (it.kind) {
+                MapSpot.Kind.MEET -> Bp.Gold
+                MapSpot.Kind.SOS -> Bp.Red
+                MapSpot.Kind.HERE -> Bp.Magenta
+            }
+            drawSpotPin(camera.toScreen(venue.projection.toPixel(it.position)), color, dp, pulse, scale = 1f)
+        }
     }
+}
+
+/** Map-app style pin in the people-pin style: black teardrop, ring and dot in [color], tip on the spot. */
+private fun DrawScope.drawSpotPin(p: Offset, color: Color, dp: Float, pulse: Float?, scale: Float) {
+    if (pulse != null) {
+        drawCircle(color.copy(alpha = 0.5f * (1f - pulse)), (8f + 34f * pulse) * dp, p)
+        drawCircle(color, (8f + 34f * pulse) * dp, p, style = Stroke(width = 2f * dp), alpha = 1f - pulse)
+    }
+    val r = 17f * dp * scale
+    val head = Offset(p.x, p.y - 2.6f * r)
+    fun teardrop(radius: Float): Path = Path().apply {
+        // Tip at p, sides tangent to the head circle.
+        val d = head.y - p.y // negative
+        val dist = kotlin.math.abs(d)
+        val angle = kotlin.math.asin((radius / dist).coerceAtMost(1f))
+        val tx = radius * kotlin.math.cos(angle)
+        val ty = radius * kotlin.math.sin(angle)
+        moveTo(p.x, p.y)
+        lineTo(head.x - tx, head.y + ty)
+        arcTo(Rect(head, radius), 180f - Math.toDegrees(angle.toDouble()).toFloat(), 180f + 2 * Math.toDegrees(angle.toDouble()).toFloat(), false)
+        close()
+    }
+    drawCircle(Color.Black.copy(alpha = 0.35f), 4f * dp * scale, p) // shadow dot on the ground
+    drawPath(teardrop(r + 1.5f * dp * scale), Color.Black)   // thin black edge, like the people pins
+    drawPath(teardrop(r), color)                              // coloured ring
+    drawPath(teardrop(r - 3.5f * dp * scale), Color.Black)   // black body
+    drawCircle(color, r * 0.32f, head)
 }
 
 // ---------------------------------------------------------------------------------------------

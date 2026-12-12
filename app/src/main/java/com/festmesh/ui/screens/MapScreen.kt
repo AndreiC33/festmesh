@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.festmesh.map.FestivalMap
 import com.festmesh.map.Landmark
 import com.festmesh.map.MapDebug
+import com.festmesh.map.MapSpot
 import com.festmesh.map.MapRenderer
 import com.festmesh.map.MapSelection
 import com.festmesh.map.Venue
@@ -122,6 +123,12 @@ private fun MapContent(venue: Venue) {
     var selection by remember { mutableStateOf<MapSelection?>(null) }
     var finding by remember { mutableStateOf<MapSelection?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var meetUp by rememberSaveable { mutableStateOf(false) }
+    var spot by remember { mutableStateOf<MapSpot?>(null) }       // highlighted by "Show on map"
+    var findSpot by remember { mutableStateOf<MapSpot?>(null) }
+    val meets by AppState.meetPoints.collectAsStateWithLifecycle()
+    // Meet points from the last 2 hours stay on the map as small gold pins.
+    val meetSpots = remember(meets, now / 60) { meets.filter { now - (it.meetAt ?: it.timestamp) < 7_200 }.map { it.position } }
     var showHere by rememberSaveable { mutableStateOf(false) }
     var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
 
@@ -130,10 +137,13 @@ private fun MapContent(venue: Venue) {
     // "Show on map" from a notification or the chat: centre there once the map has its size.
     val focusRequest by Nav.focus.collectAsStateWithLifecycle()
     LaunchedEffect(focusRequest, camera.viewport) {
-        val at = focusRequest ?: return@LaunchedEffect
+        val req = focusRequest ?: return@LaunchedEffect
         if (camera.viewport.width == 0f) return@LaunchedEffect
         Nav.focus.value = null
-        camera.animateTo(venue.projection.toPixel(at))
+        selection = null
+        searching = false
+        spot = req
+        camera.animateTo(venue.projection.toPixel(req.position))
     }
 
     Box(Modifier.fillMaxSize().background(Bp.Bg)) {
@@ -146,10 +156,13 @@ private fun MapContent(venue: Venue) {
             nowSec = now,
             selection = selection,
             camera = camera,
-            onTapFriend = { selection = MapSelection.OfFriend(it.senderId) },
-            onTapLandmark = { selection = MapSelection.OfLandmark(it.id) },
+            meetSpots = meetSpots,
+            spot = spot,
+            onTapFriend = { spot = null; selection = MapSelection.OfFriend(it.senderId) },
+            onTapLandmark = { spot = null; selection = MapSelection.OfLandmark(it.id) },
             onTapEmpty = { geo ->
                 selection = null
+                spot = null
                 // CLAUDE.md: in DEMO mode the map screen writes myPosition from taps.
                 if (mode == LocationMode.DEMO) AppState.myPosition.value = geo
             },
@@ -216,7 +229,9 @@ private fun MapContent(venue: Venue) {
                 is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == s.id }?.let { lm ->
                     LandmarkCard(lm, me, onClose = { selection = null }, onFind = { finding = s }, Modifier.padding(horizontal = 16.dp))
                 }
-                null -> Unit
+                null -> spot?.let { sp ->
+                    SpotCard(sp, me, onClose = { spot = null }, onFind = { findSpot = sp }, Modifier.padding(horizontal = 16.dp))
+                }
             }
 
             if (friends.isNotEmpty()) {
@@ -224,6 +239,20 @@ private fun MapContent(venue: Venue) {
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    // First chip: plan a fair meet-up for the whole crew.
+                    item(key = "meetup") {
+                        Text(
+                            "Meet up",
+                            color = Color.Black,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(BpShapes.Pill)
+                                .background(Bp.Gold)
+                                .clickable(role = Role.Button) { meetUp = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
                     // Freshest first: the people you can actually find right now.
                     items(friends.sortedByDescending { it.timestamp }, key = { it.senderId }) { f ->
                         FriendChip(f, now, battery = f.battery, onClick = {
@@ -275,6 +304,31 @@ private fun MapContent(venue: Venue) {
             )
         } ?: run { finding = null }
         null -> Unit
+    }
+
+    findSpot?.let { sp ->
+        FindScreen(
+            FindTarget(
+                name = sp.title,
+                color = spotColor(sp.kind),
+                position = sp.position,
+                subtitle = sp.subtitle ?: "",
+                isPlace = true,
+                placeLabel = if (sp.kind == MapSpot.Kind.SOS) "!" else "•",
+            ),
+            me = me,
+            onClose = { findSpot = null },
+        )
+    }
+
+    if (meetUp) {
+        MeetSheet(
+            onSent = { name ->
+                meetUp = false
+                scope.launch { snackbar.showSnackbar("Sent to your crew: meet at $name. See who's coming in the chat.") }
+            },
+            onDismiss = { meetUp = false },
+        )
     }
 
     if (showHere) {
@@ -346,6 +400,41 @@ private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFin
         Row {
             Spacer(Modifier.weight(1f))
             PillButton("Take me there", onClick = onFind, size = PillSize.S, variant = PillVariant.QUIET)
+        }
+    }
+}
+
+private fun spotColor(k: MapSpot.Kind): Color = when (k) {
+    MapSpot.Kind.MEET -> Bp.Gold
+    MapSpot.Kind.SOS -> Bp.Red
+    MapSpot.Kind.HERE -> Bp.Magenta
+}
+
+/** Card for a spot opened from the chat or a notification: what it is, how far, and the way there. */
+@Composable
+private fun SpotCard(sp: MapSpot, me: GeoPoint?, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
+    val color = spotColor(sp.kind)
+    BpCard(modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+                Text(
+                    when (sp.kind) { MapSpot.Kind.SOS -> "!"; MapSpot.Kind.MEET -> "⚑"; MapSpot.Kind.HERE -> "📍" },
+                    color = Color.Black, fontWeight = FontWeight.Black, fontSize = 20.sp,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(sp.title, style = MaterialTheme.typography.titleLarge, color = Bp.Label)
+                val parts = listOfNotNull(sp.subtitle, me?.let { "${distanceLabel(distanceMeters(it, sp.position))} from you" })
+                if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
+            }
+            CloseButton(onClose)
+        }
+        Row {
+            Spacer(Modifier.weight(1f))
+            PillButton(
+                "Take me there", onClick = onFind, size = PillSize.S,
+                variant = if (sp.kind == MapSpot.Kind.SOS) PillVariant.DANGER else PillVariant.PRIMARY,
+            )
         }
     }
 }
