@@ -59,4 +59,7 @@ dependencies {
 
     // QR codes for joining a group
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    // Frosted-glass blur behind floating panels (Night Glass look). 1.1.1 is the newest release that keeps Kotlin 2.0.21 and Compose 1.7.6 (1.2+ pulls in a newer Kotlin stdlib).
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
 }
