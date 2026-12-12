@@ -1,5 +1,8 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.alpha
+import com.festmesh.ui.model.Outbox
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.HorizontalDivider
 import com.festmesh.ui.components.PulseDot
@@ -101,6 +104,7 @@ fun ChatScreen() {
     val meets by AppState.meetPoints.collectAsStateWithLifecycle()
     val acks by AppState.acks.collectAsStateWithLifecycle()
     val sos by Alerts.sos.collectAsStateWithLifecycle()
+    val unsent by Outbox.unsent.collectAsStateWithLifecycle()
     val friends by AppState.friends.collectAsStateWithLifecycle()
     val me by AppState.me.collectAsStateWithLifecycle()
     val group by AppState.group.collectAsStateWithLifecycle()
@@ -202,7 +206,10 @@ fun ChatScreen() {
             }
             items(items, key = { it.key }) { item ->
                 Box(Modifier.animateItem()) { when (item) {
-                    is Item.Msg -> MessageBubble(item.m, mine = item.m.senderId == myId, color = colorOf(item.m.senderId), now = now)
+                    is Item.Msg -> MessageBubble(
+                        item.m, mine = item.m.senderId == myId, color = colorOf(item.m.senderId), now = now,
+                        unsent = unsent[item.m.msgId], onRetry = { Outbox.retry(item.m) },
+                    )
                     is Item.Meet -> MeetCard(
                         p = item.p,
                         fromName = nameOf(item.p.senderId),
@@ -221,7 +228,7 @@ fun ChatScreen() {
 
         Composer(
             canMeet = myPos != null,
-            onSend = { MeshApi.sendMessage(it) },
+            onSend = { Outbox.send(it) },
             onMeet = { myPos?.let { pos -> MeshApi.dropMeetPoint(pos, meetLabel(venue, pos)) } },
             onMeetUp = { meetUp = true },
         )
@@ -250,7 +257,7 @@ private sealed interface Item {
 }
 
 @Composable
-private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long) {
+private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long, unsent: String? = null, onRetry: () -> Unit = {}) {
     val text = cleanText(m.text, 400)
     Row(
         Modifier.fillMaxWidth(),
@@ -265,6 +272,7 @@ private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long
             Column(
                 Modifier
                     .widthIn(max = 280.dp)
+                    .then(if (unsent != null) Modifier.alpha(0.55f).clickable(role = Role.Button, onClick = onRetry) else Modifier)
                     .background(
                         if (mine) Bp.Green else Bp.Surface2,
                         RoundedCornerShape(18.dp, 18.dp, if (mine) 4.dp else 18.dp, if (mine) 18.dp else 4.dp),
@@ -275,8 +283,12 @@ private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long
                 Text(text, color = if (mine) Color.Black else Bp.Label, style = MaterialTheme.typography.bodyLarge)
             }
             Text(
-                if (mine) ageLabel(now, m.timestamp) else "${ageLabel(now, m.timestamp)} · ${hopsLabel(m.hops)}",
-                color = Bp.Label3, style = MaterialTheme.typography.labelSmall,
+                when {
+                    unsent != null -> "Not sent · $unsent · tap to retry"
+                    mine -> ageLabel(now, m.timestamp)
+                    else -> "${ageLabel(now, m.timestamp)} · ${hopsLabel(m.hops)}"
+                },
+                color = if (unsent != null) Bp.Red else Bp.Label3, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
