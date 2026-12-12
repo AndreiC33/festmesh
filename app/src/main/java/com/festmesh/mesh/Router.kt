@@ -116,7 +116,9 @@ class Router(
             }
             if (!isFresh(body, now)) {
                 MeshDebug.clockDrops.update { it + 1 }
-                drop("clock: ${body.type} timestamp outside the allowed window")
+                val offMin = (body.timestamp - now) / 60
+                val who = body.senderName ?: "a phone"
+                drop("clock: ${body.type} from $who, its clock is ${if (offMin >= 0) "+" else ""}$offMin min off vs mine")
                 return
             }
             if (body.senderId != Prefs.senderId()) apply(body, h)

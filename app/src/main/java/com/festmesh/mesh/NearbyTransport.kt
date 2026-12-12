@@ -32,8 +32,9 @@ import kotlin.random.Random
  * Only the phone with the "smaller" name asks, also when retrying (simultaneous requests
  * collide); if still nothing after ~15 s, the other side asks itself (one-sided discovery).
  *
+ * Chain mode (ChainMode): only allow-listed names are requested or accepted.
+ *
  * TODO (mesh, later):
- *  - chain mode: only connect to allow-listed endpoint names (forces A -> B -> C in a small room)
  *  - every 60 s drop the longest-connected neighbour so the mesh keeps mixing
  */
 class NearbyTransport(context: Context) : MeshTransport {
@@ -67,6 +68,11 @@ class NearbyTransport(context: Context) : MeshTransport {
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             names[endpointId] = info.endpointName
+            if (!ChainMode.permits(info.endpointName)) {
+                MeshLog.add("chain mode: rejecting ${info.endpointName}")
+                client.rejectConnection(endpointId)
+                return
+            }
             if (_neighbours.value.size >= MAX_NEIGHBOURS) {
                 MeshLog.add("reject ${label(endpointId)}: already $MAX_NEIGHBOURS neighbours")
                 client.rejectConnection(endpointId)
@@ -88,6 +94,7 @@ class NearbyTransport(context: Context) : MeshTransport {
                 retries.remove(endpointId)
                 _neighbours.update { it + endpointId }
                 MeshLog.add("connected to ${label(endpointId)}")
+                publishPeers()
             } else {
                 MeshLog.add("connection to ${label(endpointId)} failed: ${result.status.statusCode}, will retry")
                 scheduleRetry(endpointId)
@@ -99,6 +106,7 @@ class NearbyTransport(context: Context) : MeshTransport {
             _neighbours.update { it - endpointId }
             MeshLog.add("disconnected from ${label(endpointId)}")
             publishStats()
+            publishPeers()
             scheduleRetry(endpointId)
         }
     }
@@ -111,6 +119,7 @@ class NearbyTransport(context: Context) : MeshTransport {
             lostAt.remove(endpointId)
             retries.remove(endpointId)
             MeshLog.add("found ${info.endpointName}")
+            publishPeers()
             maybeConnect(endpointId, ignoreTieBreak = false)
             scheduleFallback(endpointId)
         }
@@ -125,6 +134,7 @@ class NearbyTransport(context: Context) : MeshTransport {
                 if (lostAt[endpointId] == at) {
                     discovered.remove(endpointId)
                     lostAt.remove(endpointId)
+                    publishPeers()
                 }
             }, LOST_GRACE_MS)
         }
@@ -134,6 +144,7 @@ class NearbyTransport(context: Context) : MeshTransport {
     private fun maybeConnect(endpointId: String, ignoreTieBreak: Boolean) {
         if (!running) return
         val name = discovered[endpointId] ?: return
+        if (!ChainMode.permits(name)) return
         if (endpointId in _neighbours.value || endpointId in pending) return
         // The same phone can appear under two ids (discovery vs. its own incoming connection):
         // compare by name too.
@@ -211,6 +222,8 @@ class NearbyTransport(context: Context) : MeshTransport {
         discovered.clear()
         lostAt.clear()
         retries.clear()
+        ChainMode.peers.value = emptySet()
+        ChainMode.connected.value = emptySet()
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
@@ -231,6 +244,28 @@ class NearbyTransport(context: Context) : MeshTransport {
         if (endpoint !in _neighbours.value) return
         client.sendPayload(endpoint, Payload.fromBytes(bytes))
             .addOnFailureListener { MeshLog.add("send to ${label(endpoint)} failed: ${it.message}") }
+    }
+
+    override fun applyChainMode() {
+        if (!running) return
+        _neighbours.value.filter { !ChainMode.permits(names[it] ?: it) }.forEach { id ->
+            client.disconnectFromEndpoint(id)   // no onDisconnected callback for our own disconnect
+            _neighbours.update { it - id }
+            MeshLog.add("chain mode: disconnected ${label(id)}")
+        }
+        publishStats()
+        publishPeers()
+        discovered.keys.toList().forEach { id ->
+            retries.remove(id)
+            maybeConnect(id, ignoreTieBreak = false)
+            scheduleFallback(id)
+        }
+    }
+
+    private fun publishPeers() {
+        val connectedNames = _neighbours.value.mapNotNull { names[it] }.toSet()
+        ChainMode.connected.value = connectedNames
+        ChainMode.peers.value = discovered.values.toSet() + connectedNames
     }
 
     private fun label(endpointId: String) = names[endpointId] ?: endpointId

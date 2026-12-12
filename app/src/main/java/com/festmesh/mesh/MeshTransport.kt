@@ -20,4 +20,7 @@ interface MeshTransport {
 
     /** Send to one neighbour only (store-and-forward to a phone that just connected). */
     fun sendTo(endpoint: String, bytes: ByteArray)
+
+    /** Chain mode changed: drop neighbours that aren't allowed, connect to ones that are. */
+    fun applyChainMode()
 }
