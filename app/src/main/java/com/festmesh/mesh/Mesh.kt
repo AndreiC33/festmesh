@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 
@@ -73,6 +74,7 @@ object Mesh {
 
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
+        s.launch { pruneLoop() }
         if (!isLocationToggleOn(ctx)) {
             MeshLog.add("WARNING: Location is OFF. Android 8-11 needs it ON for Nearby to find phones.")
         }
@@ -140,10 +142,15 @@ object Mesh {
      * 3 min, at most 3 times, while a known friend hasn't ACKed it. Returns the first msgId.
      */
     fun sendMeetWithResends(position: GeoPoint, label: String, meetAt: Long?): Long? {
+        val crewId = AppState.group.value?.id
         val first = send(body(PacketType.MEET, position, text = label, meetAt = meetAt)) ?: return null
         scope?.launch {
             repeat(MEET_RESENDS) { i ->
                 delay(MEET_RESEND_MS)
+                if (AppState.group.value?.id != crewId) {
+                    MeshLog.add("crew changed: stopped re-sending the old meet point")
+                    return@launch
+                }
                 val friends = AppState.friends.value.keys
                 val acked = AppState.acks.value[first]?.keys ?: emptySet()
                 val missing = friends - acked
@@ -204,6 +211,24 @@ object Mesh {
         }
     }
 
+    /**
+     * Keeps the lists from growing all festival (every minute): chat messages older than 6 h
+     * (and at most the last 300), meet points 2 h after their time, and answers (acks) of meet
+     * points that are gone.
+     */
+    private suspend fun pruneLoop() {
+        while (true) {
+            delay(PRUNE_EVERY_MS)
+            val now = now()
+            AppState.messages.update { list ->
+                list.filter { it.timestamp >= now - MSG_KEEP_S }.takeLast(MSG_KEEP_MAX)
+            }
+            AppState.meetPoints.update { list -> list.filter { (it.meetAt ?: it.timestamp) >= now - MEET_KEEP_S } }
+            val meetIds = AppState.meetPoints.value.map { it.msgId }.toSet()
+            AppState.acks.update { all -> all.filterKeys { it in meetIds } }
+        }
+    }
+
     private fun isSharing(): Boolean = when (AppState.liveSharing.value) {
         LiveSharing.ON -> true
         LiveSharing.OFF -> false
@@ -236,5 +261,9 @@ object Mesh {
     private const val LOC_INTERVAL_S = 30L
     private const val MEET_RESENDS = 3
     private const val MEET_RESEND_MS = 3 * 60_000L
+    private const val PRUNE_EVERY_MS = 60_000L
+    private const val MSG_KEEP_S = 6 * 3600L
+    private const val MSG_KEEP_MAX = 300
+    private const val MEET_KEEP_S = 2 * 3600L
     private const val LOC_MOVE_M = 15f
 }

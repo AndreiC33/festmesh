@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.festmesh.notify.Notifier
 
 /**
  * Foreground service that keeps the mesh running when the screen is off.
@@ -19,6 +20,9 @@ class MeshService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android can restart this service on its own (START_STICKY) without the UI: make sure
+        // notifications are wired up in that case too. Safe to call more than once.
+        Notifier.start(this)
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
