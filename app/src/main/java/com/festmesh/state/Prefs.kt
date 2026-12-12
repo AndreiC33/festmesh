@@ -64,10 +64,29 @@ object Prefs {
         return Group(id, name, Base64.decode(key, Base64.NO_WRAP))
     }
 
+    /** Staff phones only: the staff private key (32 bytes) + staff name. null clears it. */
+    fun saveStaff(rawKey: ByteArray?, name: String?) {
+        val e = sp.edit()
+        if (rawKey == null) {
+            e.remove(KEY_STAFF_KEY).remove(KEY_STAFF_NAME)
+        } else {
+            e.putString(KEY_STAFF_KEY, Base64.encodeToString(rawKey, Base64.NO_WRAP))
+                .putString(KEY_STAFF_NAME, name ?: "Staff")
+        }
+        e.apply()
+    }
+
+    fun loadStaff(): Pair<ByteArray, String>? {
+        val key = sp.getString(KEY_STAFF_KEY, null) ?: return null
+        return Base64.decode(key, Base64.NO_WRAP) to (sp.getString(KEY_STAFF_NAME, null) ?: "Staff")
+    }
+
     private const val KEY_SENDER_ID = "sender_id"
     private const val KEY_ME_NAME = "me_name"
     private const val KEY_ME_COLOR = "me_color"
     private const val KEY_GROUP_ID = "group_id"
     private const val KEY_GROUP_NAME = "group_name"
     private const val KEY_GROUP_KEY = "group_key"
+    private const val KEY_STAFF_KEY = "staff_key"
+    private const val KEY_STAFF_NAME = "staff_name"
 }

@@ -6,13 +6,16 @@ import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
 import androidx.core.location.LocationManagerCompat
+import com.festmesh.crypto.StaffCrypto
 import com.festmesh.location.LocationProvider
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.Group
 import com.festmesh.model.LiveSharing
 import com.festmesh.model.Me
+import com.festmesh.model.MySos
 import com.festmesh.model.PacketBody
 import com.festmesh.model.PacketType
+import com.festmesh.model.SosStatus
 import com.festmesh.state.AppState
 import com.festmesh.state.Prefs
 import kotlinx.coroutines.CoroutineScope
@@ -51,12 +54,14 @@ object Mesh {
     private var location: LocationProvider? = null
     private var scope: CoroutineScope? = null
     private var appContext: Context? = null
+    private var webServer: StaffWebServer? = null
 
     fun start(context: Context) {
         if (router != null) return
         val ctx = context.applicationContext
         appContext = ctx
         Prefs.init(ctx)
+        Staff.loadSaved()
 
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
@@ -75,6 +80,10 @@ object Mesh {
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
         s.launch { pruneLoop() }
+        // Staff phones run the control-room web server (StaffWebServer) while staff mode is on.
+        val web = StaffWebServer(ctx)
+        webServer = web
+        s.launch { AppState.staffMode.collect { on -> if (on) web.start(s) else web.stop() } }
         if (!isLocationToggleOn(ctx)) {
             MeshLog.add("WARNING: Location is OFF. Android 8-11 needs it ON for Nearby to find phones.")
         }
@@ -87,6 +96,8 @@ object Mesh {
     }
 
     fun stop() {
+        webServer?.stop()
+        webServer = null
         location?.stop()
         location = null
         transport?.stop()
@@ -162,6 +173,33 @@ object Mesh {
         return first
     }
 
+    /**
+     * My SOS to festival staff (works without a crew). Re-sent every 2 min with my latest position,
+     * at most 5 times, until a staff phone confirms it. AppState.mySos follows it. Returns the first msgId.
+     */
+    fun sendStaffSos(position: GeoPoint): Long? {
+        val r = router
+        if (r == null) {
+            MeshLog.add("mesh not running: staff SOS not sent")
+            return null
+        }
+        val out = StaffCrypto.newOutgoing()
+        val first = r.sendStaffSos(body(PacketType.SOS, position, accuracyM = location?.lastAccuracyM), out)
+        Staff.rememberOutgoing(first, out)
+        AppState.mySos.value = MySos(first, position, now(), SosStatus.SENT)
+        scope?.launch {
+            repeat(SOS_RESENDS) { i ->
+                delay(SOS_RESEND_MS)
+                val mine = AppState.mySos.value
+                if (mine == null || mine.msgId != first || mine.status != SosStatus.SENT) return@launch
+                val pos = AppState.myPosition.value ?: position
+                router?.sendStaffSos(body(PacketType.SOS, pos, accuracyM = location?.lastAccuracyM, refMsgId = first), out)
+                MeshLog.add("staff SOS re-sent (${i + 1}/$SOS_RESENDS): no staff phone has confirmed yet")
+            }
+        }
+        return first
+    }
+
     /** Debug: a real encrypted chat message through the Router (needs a group). */
     fun sendHello() {
         MeshApi.sendMessage("hello from ${AppState.me.value?.name ?: Build.MODEL}")
@@ -226,6 +264,7 @@ object Mesh {
             AppState.meetPoints.update { list -> list.filter { (it.meetAt ?: it.timestamp) >= now - MEET_KEEP_S } }
             val meetIds = AppState.meetPoints.value.map { it.msgId }.toSet()
             AppState.acks.update { all -> all.filterKeys { it in meetIds } }
+            AppState.sosAlerts.update { list -> list.filter { it.timestamp >= now - SOS_KEEP_S } }
         }
     }
 
@@ -262,6 +301,9 @@ object Mesh {
     private const val MEET_RESENDS = 3
     private const val MEET_RESEND_MS = 3 * 60_000L
     private const val PRUNE_EVERY_MS = 60_000L
+    private const val SOS_RESENDS = 5
+    private const val SOS_RESEND_MS = 2 * 60_000L
+    private const val SOS_KEEP_S = 6 * 3600L
     private const val MSG_KEEP_S = 6 * 3600L
     private const val MSG_KEEP_MAX = 300
     private const val MEET_KEEP_S = 2 * 3600L
