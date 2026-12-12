@@ -1,6 +1,9 @@
 package com.festmesh.mesh
 
 import android.content.Context
+import com.festmesh.map.Venue
+import com.festmesh.map.zoneOf
+import com.festmesh.model.GeoPoint
 import com.festmesh.model.StaffServer
 import com.festmesh.state.AppState
 import kotlinx.coroutines.CoroutineScope
@@ -34,14 +37,16 @@ import java.security.SecureRandom
  *  POST /sos/<msgId>/coming  answer an SOS     (X-Pair-Code header)
  *
  * No CORS headers, so other websites can't read it from a browser. A wrong code 10 times in a row
- * locks the API for 60 s, so the 6-digit code can't be guessed quickly.
+ * locks the API for 60 s FOR THAT CLIENT IP, so the 6-digit code can't be guessed quickly and one
+ * device on the Wi-Fi can't lock the control room out. Plain HTTP: demo it on the staff phone's own
+ * WPA2 hotspot, not on a shared network (anyone sniffing a shared Wi-Fi could read the code).
  */
 class StaffWebServer(private val context: Context) {
     private var job: Job? = null
     private var socket: ServerSocket? = null
     private val lock = Any()
-    private var failures = 0
-    private var lockedUntil = 0L
+    private class Strikes(var failures: Int = 0, var lockedUntil: Long = 0L)
+    private val strikes = HashMap<String, Strikes>()      // per client IP
 
     fun start(scope: CoroutineScope) {
         if (job != null) return
@@ -105,15 +110,16 @@ class StaffWebServer(private val context: Context) {
                 val method = parts[0]
                 val path = parts[1].substringBefore('?')
                 val out = s.getOutputStream()
+                val ip = s.inetAddress?.hostAddress ?: "?"
                 val sos = SOS_COMING.matchEntire(path)
                 when {
                     path == "/state" && method == "GET" ->
-                        if (authorized(headers, code, out)) {
+                        if (authorized(headers, code, out, ip)) {
                             val json = withContext(Dispatchers.Main) { stateJson() }
                             respond(out, 200, "application/json", json.encodeToByteArray())
                         }
                     sos != null && method == "POST" ->
-                        if (authorized(headers, code, out)) {
+                        if (authorized(headers, code, out, ip)) {
                             val id = sos.groupValues[1].toLongOrNull()
                             val known = id != null && withContext(Dispatchers.Main) {
                                 AppState.sosAlerts.value.any { it.msgId == id }.also { if (it) MeshApi.answerSos(id!!) }
@@ -130,22 +136,24 @@ class StaffWebServer(private val context: Context) {
         }
     }
 
-    private fun authorized(headers: Map<String, String>, code: String, out: OutputStream): Boolean {
+    private fun authorized(headers: Map<String, String>, code: String, out: OutputStream, ip: String): Boolean {
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            if (now < lockedUntil) {
+            if (strikes.size > 500) strikes.entries.removeAll { it.value.lockedUntil < now }
+            val st = strikes.getOrPut(ip) { Strikes() }
+            if (now < st.lockedUntil) {
                 respond(out, 429, "application/json", """{"error":"too many wrong codes, wait a minute"}""".encodeToByteArray())
                 return false
             }
             val given = headers["x-pair-code"].orEmpty().encodeToByteArray()
             if (MessageDigest.isEqual(given, code.encodeToByteArray())) {
-                failures = 0
+                st.failures = 0
                 return true
             }
-            failures++
-            if (failures >= 10) {
-                failures = 0
-                lockedUntil = now + 60_000
+            st.failures++
+            if (st.failures >= 10) {
+                st.failures = 0
+                st.lockedUntil = now + 60_000
             }
             respond(out, 401, "application/json", """{"error":"wrong pair code"}""".encodeToByteArray())
             return false
@@ -168,7 +176,12 @@ class StaffWebServer(private val context: Context) {
                     .put("battery", a.battery ?: JSONObject.NULL)
                     .put("timestamp", a.timestamp)
                     .put("hops", a.hops)
-                    .put("status", a.status.name),
+                    .put("status", a.status.name)
+                    // for the organiser dashboard (add-only)
+                    .put("placeId", placeOf(a.position) ?: JSONObject.NULL)
+                    .put("sentAt", Staff.sentAt[a.msgId] ?: a.timestamp)
+                    .put("receivedAt", Staff.receivedAt[a.msgId] ?: JSONObject.NULL)
+                    .put("comingAt", Staff.comingAt[a.msgId] ?: JSONObject.NULL),
             )
         }
         return JSONObject()
@@ -183,11 +196,33 @@ class StaffWebServer(private val context: Context) {
             )
             .put("mesh", JSONObject().put("sent", stats.sent).put("relayed", stats.relayed).put("dropped", stats.dropped))
             .put("sos", sos)
+            .put("crowd", crowdJson())
+            .put("siteTotal", CrowdMesh.siteTotal.value ?: JSONObject.NULL)
             .toString()
     }
 
+    /** The place an SOS counts towards (same zone rule as the crowd counts), or null between places. */
+    private fun placeOf(p: GeoPoint): String? = Venue.loadedOrNull()?.zoneOf(p)?.id
+
+    /** Anonymous crowd per place (CrowdMesh), add-only for the control page / dashboard log. */
+    private fun crowdJson(): JSONArray {
+        val venue = Venue.loadedOrNull()
+        val arr = JSONArray()
+        AppState.crowd.value.values.sortedByDescending { it.phones }.forEach { c ->
+            arr.put(
+                JSONObject()
+                    .put("placeId", c.placeId)
+                    .put("name", venue?.landmarks?.firstOrNull { it.id == c.placeId }?.name ?: c.placeId)
+                    .put("phones", c.phones)
+                    .put("updatedAt", c.updatedAt),
+            )
+        }
+        return arr
+    }
+
     private fun serveAsset(out: OutputStream, path: String) {
-        val rel = if (path == "/" || path.isEmpty()) "index.html" else path.removePrefix("/")
+        val rel = (if (path == "/" || path.isEmpty()) "index.html" else path.removePrefix("/"))
+            .let { if (it.endsWith("/")) it + "index.html" else it }      // /dashboard/ -> dashboard/index.html
         if (rel.split('/').any { it == ".." || it.isEmpty() }) {
             respond(out, 400, "text/plain", "bad path".encodeToByteArray())
             return

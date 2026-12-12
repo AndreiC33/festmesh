@@ -17,6 +17,7 @@ import dev.chrisbanes.haze.haze
 import com.festmesh.ui.theme.ButtonTextSmall
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.screens.StaffScreen
+import com.festmesh.ui.components.StaffSosBanner
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -269,6 +270,8 @@ private fun TabBar(tabs: List<Tab>, tab: Tab, onSelect: (Tab) -> Unit, chatBadge
                         }
                     }
                 }
+                // Staff phone: open SOS on top of every other tab, with "On my way" on it.
+                if (t != Tab.STAFF) StaffSosBanner(onOpenDesk = { tab = Tab.STAFF })
             }
         }
     }

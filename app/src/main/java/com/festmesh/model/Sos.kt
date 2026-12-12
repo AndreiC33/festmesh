@@ -59,6 +59,9 @@ data class MySos(
  *    "sos":   [ { "msgId": "123456789", "fromName": "Ana", "lat": 44.1, "lon": 28.6,
  *                 "accuracyM": 12, "battery": 41, "timestamp": 1765559900, "hops": 3,
  *                 "status": "DELIVERED" } ] }             // msgId is a string (JS can't hold 64-bit ints)
+ *  Added for the organiser dashboard (add-only): each sos entry also has "placeId" (or null),
+ *  "sentAt", "receivedAt", "comingAt" (unix s, or null); top level has "siteTotal" (or null) and
+ *  "crowd": [ { "placeId", "name", "phones", "updatedAt" } ].
  */
 data class StaffServer(
     val url: String?,        // e.g. "http://192.168.43.12:8080"; null = no Wi-Fi address yet

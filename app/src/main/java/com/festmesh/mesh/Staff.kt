@@ -21,6 +21,20 @@ object Staff {
     /** Staff side: SOS msgId -> keys from opening it (to send and read receipts). */
     val received = LinkedHashMap<Long, StaffCrypto.SosKeys>()
 
+    /**
+     * Staff side, for the organiser dashboard (/state): per SOS id, unix seconds of the first send
+     * (sender's clock), of when this phone first got it, and of the first "on my way" seen from
+     * any staff phone.
+     */
+    val sentAt = LinkedHashMap<Long, Long>()
+    val receivedAt = LinkedHashMap<Long, Long>()
+    val comingAt = LinkedHashMap<Long, Long>()
+
+    fun noteComing(id: Long) {
+        if (id !in comingAt) comingAt[id] = System.currentTimeMillis() / 1000
+        while (comingAt.size > KEEP_MAX) comingAt.remove(comingAt.keys.first())
+    }
+
     /** Staff side: SOS I tapped "coming" on (re-sends of those get COMING, not DELIVERED). */
     val answered = mutableSetOf<Long>()
 
@@ -59,9 +73,11 @@ object Staff {
         while (outgoing.size > KEEP_MAX) outgoing.remove(outgoing.keys.first())
     }
 
-    fun rememberReceived(msgId: Long, keys: StaffCrypto.SosKeys) {
+    fun rememberReceived(msgId: Long, keys: StaffCrypto.SosKeys, sentAtS: Long) {
         received[msgId] = keys
-        while (received.size > KEEP_MAX) received.remove(received.keys.first())
+        if (msgId !in receivedAt) receivedAt[msgId] = System.currentTimeMillis() / 1000
+        if (msgId !in sentAt || sentAtS < sentAt[msgId]!!) sentAt[msgId] = sentAtS
+        for (m in listOf(received, receivedAt, sentAt)) while (m.size > KEEP_MAX) m.remove(m.keys.first())
     }
 
     private const val KEEP_MAX = 200

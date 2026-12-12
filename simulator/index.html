@@ -168,14 +168,11 @@
   </aside>
 </main>
 
+<script src="crowd-model.js"></script>
 <script>
 "use strict";
-// ---------- Festival geometry (Nibiru 2026 map, from app/src/main/assets/venue.json) ----------
-const WORLD_W = 722, WORLD_H = 465;                 // metres covered by the cropped map
-const CROP = { x: 1480, y: 385, w: 2360, h: 1520 }; // crop of nibiru_map.webp used by the app
-// [x fraction, y fraction, type, name, crowd weight]
-const LM = [[0.7322,0.1961,"stage","Nibiru Central Stage",6],[0.1127,0.4138,"sport","Roller rink by Energy Games",0.6],[0.2623,0.4112,"music","The Bus",4],[0.4678,0.8145,"stage","Nibiru Arena",6],[0.25,0.1085,"experience","Parc de distracții",1],[0.1237,0.227,"bar","Berăria Nibiru by Ursus",1.5],[0.589,0.4546,"experience","Nibiru Space Theatre",1],[0.2106,0.4704,"experience","Expo Reptile",1],[0.5602,0.4888,"music","Piațeta Nibiru",4],[0.3767,0.5151,"experience","Tiroliana Lidl",1],[0.6186,0.602,"stage","The Fool Stand-up Comedy",6],[0.3212,0.6329,"experience","Muzeul Planetelor",1],[0.6602,0.6724,"experience","Hype Play",1],[0.6136,0.1428,"toilets","Toalete",0.5],[0.0576,0.2178,"toilets","Toalete",0.5],[0.5534,0.727,"toilets","Toalete",0.5],[0.0839,0.2316,"bar","Bar",1.5],[0.1509,0.2316,"bar","Bar",1.5],[0.3093,0.1362,"bar","Bar",1.5],[0.3419,0.152,"bar","Bar",1.5],[0.6487,0.2053,"bar","Bar",1.5],[0.3525,0.254,"bar","Bar",1.5],[0.7267,0.3263,"bar","Bar",1.5],[0.328,0.3974,"bar","Bar",1.5],[0.3864,0.4493,"bar","Bar",1.5],[0.7606,0.4697,"bar","Bar",1.5],[0.6831,0.5013,"bar","Bar",1.5],[0.578,0.5697,"bar","Bar",1.5],[0.6602,0.5605,"bar","Bar",1.5],[0.372,0.6,"bar","Bar",1.5],[0.739,0.5947,"bar","Bar",1.5],[0.4013,0.6855,"bar","Bar",1.5],[0.5377,0.7928,"bar","Bar",1.5],[0.2784,0.1099,"bar","Bar",1.5],[0.3521,0.2895,"sport","Teren de basket by BT",0.6],[0.3958,0.2921,"sport","Terenuri de padel by Lidl",0.6],[0.3263,0.154,"music","Domeniile Mitroi",4],[0.225,0.3322,"experience","Roata panoramică",1],[0.6585,0.4349,"experience","Internet café: Aryo Gaming /",1],[0.6869,0.4599,"experience","Soundwaves Tattoo",1],[0.6267,0.3737,"bar","Bar",1.5],[0.4928,0.3421,"music","Eclipse Music Spot",4],[0.5538,0.3882,"experience","Codițe Afro by Nazra",1],[0.3695,0.148,"food","Pizza Vibe",0.6],[0.3873,0.148,"food","Nikos Greek Taverna",0.6],[0.4093,0.148,"food","Burgr Factory",0.6],[0.4517,0.148,"food","August Rumenit",0.6],[0.4712,0.148,"food","Splendid Chicken",0.6],[0.4928,0.148,"food","Cartofisserie",0.6],[0.5131,0.148,"food","La Mici",0.6],[0.5398,0.148,"food","Treevi & Bao House",0.6],[0.5623,0.148,"food","The Food Story",0.6],[0.0932,0.1664,"food","Cartofisserie",0.6],[0.0932,0.2013,"food","Pizza Mafia",0.6],[0.4441,0.2296,"food","Trenta Pizza",0.6],[0.2979,0.2368,"food","Famous Waffles",0.6],[0.3377,0.2454,"cafe","KAF",0.6],[0.5758,0.2967,"cafe","Daiana Dines",0.6],[0.6246,0.3033,"food","Reina",0.6],[0.5619,0.3355,"cafe","Tanz",0.6],[0.653,0.3579,"food","American Ice Cream",0.6],[0.4691,0.3816,"cafe","Domeniile Ostrov",0.6],[0.6585,0.3816,"food","Meat Inc",0.6],[0.5479,0.4039,"food","Transalpina",0.6],[0.6784,0.4112,"food","Pokka Churros",0.6],[0.6462,0.5237,"food","Vitium Burgers",0.6],[0.2441,0.1546,"food","Galactic Popcorn",0.6],[0.4839,0.3085,"cafe","5 to Go",0.6],[0.5034,0.3046,"food","Burgerini",0.6],[0.5174,0.298,"food","Dabo",0.6],[0.5864,0.2908,"cafe","5 to Go",0.6],[0.4848,0.3296,"cafe","Altos Bar",0.6],[0.6424,0.3336,"food","Texas BBQ",0.6],[0.45,0.3967,"food","Japanos",0.6],[0.525,0.4039,"food","Ikaria",0.6],[0.5373,0.4039,"food","Le Jambon",0.6],[0.6682,0.3954,"food","Panadrino",0.6],[0.6597,0.4658,"food","Buzz Over",0.6],[0.6597,0.4822,"food","Ruby",0.6],[0.6314,0.5355,"food","Boutique Sweet",0.6],[0.2746,0.2434,"food","American Ice Cream",0.6],[0.2856,0.2434,"food","Eat Here Donuts",0.6],[0.4708,0.2382,"food","Shaormeria Băneasa",0.6],[0.5788,0.2783,"food","Famous Waffles",0.6],[0.5966,0.2855,"food","Canoleria",0.6],[0.5593,0.3099,"food","Taco Bell",0.6],[0.3936,0.3329,"food","Pizza Mafia",0.6],[0.4555,0.4118,"food","Gold Baklava",0.6],[0.5593,0.4105,"food","Krust",0.6],[0.6822,0.4349,"food","Eat Here Donuts",0.6],[0.6068,0.298,"food","Macaroni",0.6],[0.5331,0.3151,"food","KFC",0.6],[0.6275,0.329,"food","Bulevard Doner",0.6],[0.4356,0.4,"cafe","5 to Go",0.6],[0.4674,0.4026,"food","Sombrero",0.6],[0.6424,0.4335,"cafe","Pick Up Coffee",0.6],[0.6818,0.4783,"food","Lotto",0.6],[0.6725,0.5178,"food","Dooz",0.6],[0.6356,0.5533,"food","La Balci",0.6],[0.5835,0.1474,"food","Sea You Noodles",0.6],[0.1106,0.1559,"food","Plescavita",0.6],[0.3835,0.2414,"food","Dominos",0.6],[0.4411,0.2618,"cafe","Book Zone + Cafenea",0.6],[0.6424,0.4145,"food","Vafe Obraznice",0.6],[0.6547,0.4099,"food","Pure Vibe",0.6],[0.6686,0.4533,"food","Kranz",0.6],[0.7453,0.6697,"medic","Caravana cu medici",0],[0.3962,0.7974,"bar","Bar",1.5],[0.0517,0.375,"medic","Spital",0],[0.0322,0.0362,"entrance","Acces rapid",1],[0.6814,0.1421,"medic","Caravana cu medici",0],[0.8059,0.9204,"entrance","Acces rapid",1]];
-const SIGMA = { stage: 32, music: 22, bar: 9, food: 8, experience: 14, toilets: 6, entrance: 12, cafe: 8, sport: 12 };
+// ---------- Festival geometry + crowd model: shared with the organiser dashboard (crowd-model.js) ----------
+const { WORLD_W, WORLD_H, CROP, LM, SIGMA } = FestCrowdModel;
 const HOP_DELAY = 0.25;     // simulated seconds per hop (Bluetooth send + 0-200 ms relay jitter)
 const STORE_S = 600;        // store-and-forward window (Router.STORE_S)
 const HEAT_MIN = 0.55;      // heatmap: share of the busiest density below which a cell stays clear
@@ -227,18 +224,7 @@ let curve = [];                            // [t, fraction reached]
 
 // ---------- Random helpers ----------
 const rnd = Math.random;
-function gauss() { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 0) v = rnd();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-const weighted = LM.filter(l => l[4] > 0);
-const totalW = weighted.reduce((s, l) => s + l[4], 0);
-function pickLandmark() { let r = rnd() * totalW; for (const l of weighted) { r -= l[4]; if (r <= 0) return l; } return weighted[0]; }
-function crowdPoint() {
-  if (rnd() < 0.75) {
-    const l = pickLandmark(), s = SIGMA[l[2]] || 10;
-    return [clamp(l[0] * WORLD_W + gauss() * s, 2, WORLD_W - 2), clamp(l[1] * WORLD_H + gauss() * s, 2, WORLD_H - 2)];
-  }
-  return [2 + rnd() * (WORLD_W - 4), 2 + rnd() * (WORLD_H - 4)];
-}
+const crowdPoint = () => FestCrowdModel.crowdPoint(rnd);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // ---------- Crowd ----------
@@ -643,6 +629,13 @@ async function compareSos() {
   const wasOn = ui.anchors.checked;
   const A = measure(false);
   const locSends = sampleSenders(16).reduce((s, i) => s + floodSends(i, LOC_TTL), 0) / 16;
+  // The app's crowd rule (Router.locTtl): phones seen nearby < 8 -> TTL 6, 8-19 -> 4, 20+ -> 3.
+  const stride = Math.max(1, Math.floor(NP / 20000)), R2 = RANGE * RANGE;
+  let seenNearby = 0; const probe = sampleSenders(40);
+  for (const i of probe) { let c = 0; for (let j = 0; j < NP; j += stride) { const dx = px[j] - px[i], dy = py[j] - py[i]; if (j !== i && dx * dx + dy * dy <= R2) c++; } seenNearby += c * stride; }
+  seenNearby /= probe.length;
+  const ruleTtl = seenNearby >= 20 ? 3 : seenNearby >= 8 ? 4 : LOC_TTL;
+  const ruleSends = ruleTtl === LOC_TTL ? locSends : sampleSenders(16).reduce((s, i) => s + floodSends(i, ruleTtl), 0) / 16;
   const B = measure(true);
   N = wasOn ? NP + NA : NP; anchorsOn = wasOn; rebuildTopology(wasOn); clearMessage();
   const sec = d => d === null ? "never" : (d * HOP_DELAY).toFixed(2) + " s";
@@ -662,9 +655,11 @@ async function compareSos() {
     </tbody>`;
   $("cmpNote").innerHTML = `Every phone sends an SOS. Staff: <b>${fmt(staffIdx.length)}</b> phones (1 per ${fmt(+ui.staff.value)} people)` +
     `; anchors every <b>${ui.spacing.value} m</b>. One frozen moment, 100% relaying; walking only helps.`;
-  const perSec = locSends / LOC_EVERY_S;
-  $("locLoad").innerHTML = `<b>Location sharing at this size:</b> each phone relays about <b>${perSec.toFixed(0)} packets/s</b>` +
-    ` (~${(perSec * LOC_BYTES / 1024).toFixed(1)} KB/s) if everyone shares every ${LOC_EVERY_S} s with TTL ${LOC_TTL}.`;
+  const perSec = locSends / LOC_EVERY_S, rulePerSec = ruleSends / LOC_EVERY_S;
+  const kb = v => (v * LOC_BYTES / 1024).toFixed(1);
+  $("locLoad").innerHTML = `<b>Location sharing at this size</b> (everyone every ${LOC_EVERY_S} s): each phone relays about` +
+    ` <b>${perSec.toFixed(0)} packets/s</b> (~${kb(perSec)} KB/s) with TTL ${LOC_TTL}; with the app's crowd rule` +
+    ` (~${fmt(Math.round(seenNearby))} phones in range → TTL ${ruleTtl}) about <b>${rulePerSec.toFixed(rulePerSec < 10 ? 1 : 0)} packets/s</b> (~${kb(rulePerSec)} KB/s).`;
   drawCmpChart(A.cdf, B.cdf);
 }
 function drawCmpChart(a, b) {

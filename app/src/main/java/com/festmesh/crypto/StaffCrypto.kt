@@ -48,8 +48,12 @@ object StaffCrypto {
             .generatePublic(X509EncodedKeySpec(Base64.decode(STAFF_PUBLIC_KEY_B64, Base64.NO_WRAP)))
     }
 
-    /** The two keys of one SOS. */
-    class SosKeys(val bodyKey: ByteArray, val receiptKey: ByteArray)
+    /**
+     * The two keys of one SOS, and its id: the first 8 bytes of SHA-256(one-time public key).
+     * The id names the SOS everywhere (SosAlert.msgId, receipts). Nobody can reuse someone else's
+     * one-time key without its private half, so nobody can take over someone else's SOS.
+     */
+    class SosKeys(val bodyKey: ByteArray, val receiptKey: ByteArray, val id: Long)
 
     /** Sender side: the one-time public key (sent along) and the derived keys. */
     class Outgoing(val oneTimePublic: ByteArray, val keys: SosKeys)
@@ -139,7 +143,8 @@ object StaffCrypto {
 
     private fun derive(shared: ByteArray, oneTimePublic: ByteArray): SosKeys {
         val okm = hkdf(shared, HKDF_SALT, oneTimePublic, 32)
-        return SosKeys(okm.copyOfRange(0, 16), okm.copyOfRange(16, 32))
+        val id = ByteBuffer.wrap(java.security.MessageDigest.getInstance("SHA-256").digest(oneTimePublic), 0, 8).long
+        return SosKeys(okm.copyOfRange(0, 16), okm.copyOfRange(16, 32), id)
     }
 
     /** HKDF-SHA256 (RFC 5869). */

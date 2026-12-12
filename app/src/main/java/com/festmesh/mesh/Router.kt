@@ -50,7 +50,15 @@ class Router(
     private val transport: MeshTransport,
     private val scope: CoroutineScope,
 ) {
-    private class Stored(val bytes: ByteArray, val expiresAt: Long)
+    /** priority = my crew's packets (I could read them) and staff SOS / receipts. */
+    private class Stored(val bytes: ByteArray, val expiresAt: Long, val priority: Boolean)
+    private val lastFlush = HashMap<String, Long>()   // endpoint -> when it last got our store
+
+    /** Re-inserting moves the entry to the end, so the cache always forgets the OLDEST first. */
+    private fun markSeen(id: Long, at: Long) {
+        seen.remove(id)
+        seen[id] = at
+    }
 
     /** msgId -> when first seen (unix s). Oldest entries fall out past SEEN_MAX. */
     private val seen = object : LinkedHashMap<Long, Long>() {
@@ -79,10 +87,26 @@ class Router(
             MeshLog.add("not in a group: ${body.type} not sent")
             return null
         }
-        val header = newHeader(Ttl.forType(body.type), tagOf(group.key))
+        val ttl = if (body.type == PacketType.LOC) locTtl() else Ttl.forType(body.type)
+        val header = newHeader(ttl, tagOf(group.key))
         val encrypted = GroupCrypto.encrypt(group.key, PacketCodec.encodeBody(body), PacketCodec.aad(header))
         flood(header, encrypted, body, body.type.name)
         return header.msgId
+    }
+
+    /**
+     * Location packets go fewer hops in a crowd (relays can't tell a LOC from a chat message, so the
+     * sender decides). Phones seen nearby: < 8 -> 6 hops (Ttl.forType), 8-19 -> 4, 20+ -> 3.
+     * Simulator, 200k phones: TTL 6 = ~150 packets/s per phone, 4 = ~19, 3 = ~7. Store-and-forward
+     * still carries positions further as people walk. Chat, MEET and SOS keep their full TTL.
+     */
+    private fun locTtl(): Int {
+        val nearby = ChainMode.peers.value.size
+        return when {
+            nearby >= 20 -> 3
+            nearby >= 8 -> 4
+            else -> Ttl.forType(PacketType.LOC)
+        }
     }
 
     private fun newHeader(ttl: Int, groupTag: Int) = PacketHeader(
@@ -95,7 +119,7 @@ class Router(
 
     private fun flood(header: PacketHeader, encrypted: ByteArray, body: PacketBody?, label: String) {
         val bytes = PacketCodec.toBytes(Packet(header, encrypted))
-        seen[header.msgId] = now()
+        markSeen(header.msgId, now())
         remember(bytes, header, body)
         transport.send(bytes)
         AppState.meshStats.update { it.copy(sent = it.sent + 1) }
@@ -146,8 +170,11 @@ class Router(
         if (body.senderId == Prefs.senderId()) return true
         val lat = body.lat ?: return true
         val lon = body.lon ?: return true
-        val original = body.refMsgId ?: h.msgId               // a re-send carries the first msgId
-        Staff.rememberReceived(original, opened.first)
+        // The SOS id comes from its one-time key, never from the clear header or refMsgId: a forged
+        // "re-send" with someone else's msgId but its own key becomes a separate alert, it can't move
+        // or take over the real one (and the real person's receipts keep their key).
+        val original = opened.first.id
+        Staff.rememberReceived(original, opened.first, body.timestamp)
         val name = body.senderName ?: "Someone"
         val pos = GeoPoint(lat, lon)
         val hopsAway = h.hops + 1
@@ -155,8 +182,7 @@ class Router(
         if (existing == null) {
             val alert = SosAlert(original, name, pos, body.timestamp, hopsAway, SosStatus.DELIVERED, body.accuracyM, body.battery)
             AppState.sosAlerts.update { listOf(alert) + it }
-            // A friend's SOS already pops up through the crew packet: don't show it twice.
-            if (body.senderId !in AppState.friends.value) AppState.events.tryEmit(MeshEvent.SosReceived(name, pos))
+            // No MeshEvent here: B's Notifier alarms on every new sosAlerts entry.
             MeshLog.add("STAFF: SOS from $name ($hopsAway hop(s))")
         } else if (body.timestamp > existing.timestamp) {
             AppState.sosAlerts.update { list ->
@@ -178,7 +204,7 @@ class Router(
         val aad = PacketCodec.aad(h)
         for ((sosId, out) in Staff.outgoing) {               // receipts for my own SOS
             val body = StaffCrypto.openReceipt(out.keys, packet.encryptedBody, aad)?.let { PacketCodec.decodeBody(it) } ?: continue
-            if (body.refMsgId != sosId || !isFresh(body, now)) return
+            if (body.refMsgId != out.keys.id || !isFresh(body, now)) return
             val status = body.text?.let { t -> SosStatus.values().firstOrNull { it.name == t } } ?: return
             val mine = AppState.mySos.value
             if (mine != null && mine.msgId == sosId && status.ordinal > mine.status.ordinal) {
@@ -193,12 +219,17 @@ class Router(
             AppState.sosAlerts.update { list ->
                 list.map { if (it.msgId == sosId && it.status != SosStatus.COMING) it.copy(status = SosStatus.COMING) else it }
             }
+            Staff.noteComing(sosId)
             MeshLog.add("STAFF: ${body.senderName ?: "another staff phone"} is on the way")
             return
         }
     }
 
     private fun onBytes(from: String, bytes: ByteArray) {
+        if (bytes.isNotEmpty() && bytes[0] == CrowdMesh.MAGIC) {   // crowd sketch from a direct neighbour
+            CrowdMesh.onGossip(bytes)
+            return
+        }
         val now = now()
         val packet = PacketCodec.fromBytes(bytes)
         if (packet == null || packet.header.version != PacketCodec.VERSION) {
@@ -212,7 +243,7 @@ class Router(
             countDropped()
             return
         }
-        seen[h.msgId] = now
+        markSeen(h.msgId, now)
 
         var body: PacketBody? = null
         val group = AppState.group.value
@@ -256,6 +287,9 @@ class Router(
         val maxAge = if (b.type == PacketType.LOC) MAX_AGE_LOC_S else MAX_AGE_S
         return b.timestamp >= now - maxAge
     }
+
+    /** Crew SOS already alarmed (first msgId), so the re-sends don't ring again. */
+    private val crewSosSeen = LinkedHashSet<Long>()
 
     /** My answers to meet points: original MEET msgId -> "seen" / "coming". */
     private val myAnswers = mutableMapOf<Long, String>()
@@ -346,6 +380,9 @@ class Router(
             PacketType.SOS -> {
                 val lat = b.lat ?: return
                 val lon = b.lon ?: return
+                val original = b.refMsgId ?: h.msgId              // re-sends carry the first msgId
+                if (!crewSosSeen.add(original)) return
+                if (crewSosSeen.size > 500) crewSosSeen.remove(crewSosSeen.first())
                 AppState.events.tryEmit(MeshEvent.SosReceived(name, GeoPoint(lat, lon)))
                 MeshLog.add("SOS from $name ($hopsAway hop(s))")
             }
@@ -366,7 +403,8 @@ class Router(
             expiresAt = now + STORE_S
         }
         store.remove(key)
-        store[key] = Stored(bytes, expiresAt)
+        val priority = body != null || h.groupTag == StaffCrypto.SOS_TAG || h.groupTag == StaffCrypto.RECEIPT_TAG
+        store[key] = Stored(bytes, expiresAt, priority)
         prune(now)
     }
 
@@ -375,11 +413,22 @@ class Router(
         while (store.size > STORE_MAX) store.remove(store.keys.first())
     }
 
+    /**
+     * A new neighbour gets my crew's packets + staff SOS / receipts, and only the newest
+     * FOREIGN_FLUSH of other crews' packets (not the whole store: neighbours change every few
+     * seconds in a crowd). The same phone reconnecting within a minute gets nothing again.
+     */
     private fun flushStoreTo(endpoint: String) {
-        prune(now())
+        val now = now()
+        prune(now)
         if (store.isEmpty()) return
-        store.values.forEach { transport.sendTo(endpoint, it.bytes) }
-        MeshLog.add("sent ${store.size} stored packet(s) to a new neighbour")
+        if (now - (lastFlush[endpoint] ?: 0L) < FLUSH_COOLDOWN_S) return
+        lastFlush[endpoint] = now
+        if (lastFlush.size > 200) lastFlush.entries.removeAll { now - it.value > FLUSH_COOLDOWN_S }
+        val mine = store.values.filter { it.priority }
+        val foreign = store.values.filter { !it.priority }.takeLast(FOREIGN_FLUSH)
+        (mine + foreign).forEach { transport.sendTo(endpoint, it.bytes) }
+        MeshLog.add("sent ${mine.size} + ${foreign.size} stored packet(s) to a new neighbour")
     }
 
     private fun tagOf(key: ByteArray): Int {
@@ -400,7 +449,9 @@ class Router(
     private fun now() = System.currentTimeMillis() / 1000
 
     companion object {
-        private const val SEEN_MAX = 20_000        // ~160 KB; every group's packets pass through
+        private const val SEEN_MAX = 50_000        // a few MB at most; every group's packets pass through
+        private const val FOREIGN_FLUSH = 50
+        private const val FLUSH_COOLDOWN_S = 60L
         private const val SEEN_TTL_S = 1_200L      // >= MAX_AGE_S + MAX_FUTURE_S
         private const val STORE_S = 600L
         private const val STORE_MAX = 500

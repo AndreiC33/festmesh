@@ -79,7 +79,7 @@ object MeshApi {
             MeshLog.add("SOS not sent: no position yet")
             return
         }
-        if (AppState.group.value != null) Mesh.send(Mesh.body(PacketType.SOS, pos))
+        Mesh.sendCrewSos(pos)   // my crew (if I have one), re-sent a few times
         Mesh.sendStaffSos(pos)
     }
 
@@ -93,6 +93,7 @@ object MeshApi {
             return
         }
         Staff.answered += msgId
+        Staff.noteComing(msgId)
         AppState.sosAlerts.update { list ->
             list.map { if (it.msgId == msgId) it.copy(status = SosStatus.COMING) else it }
         }
