@@ -80,6 +80,7 @@ object Mesh {
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
         s.launch { pruneLoop() }
+        s.launch { CrowdMesh.loop(ctx, t) }   // anonymous crowd counts per place (model/Crowd.kt)
         // Staff phones run the control-room web server (StaffWebServer) while staff mode is on.
         val web = StaffWebServer(ctx)
         webServer = web

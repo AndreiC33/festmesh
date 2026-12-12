@@ -146,7 +146,10 @@ class Router(
         if (body.senderId == Prefs.senderId()) return true
         val lat = body.lat ?: return true
         val lon = body.lon ?: return true
-        val original = body.refMsgId ?: h.msgId               // a re-send carries the first msgId
+        // The SOS id comes from its one-time key, never from the clear header or refMsgId: a forged
+        // "re-send" with someone else's msgId but its own key becomes a separate alert, it can't move
+        // or take over the real one (and the real person's receipts keep their key).
+        val original = opened.first.id
         Staff.rememberReceived(original, opened.first)
         val name = body.senderName ?: "Someone"
         val pos = GeoPoint(lat, lon)
@@ -155,8 +158,7 @@ class Router(
         if (existing == null) {
             val alert = SosAlert(original, name, pos, body.timestamp, hopsAway, SosStatus.DELIVERED, body.accuracyM, body.battery)
             AppState.sosAlerts.update { listOf(alert) + it }
-            // A friend's SOS already pops up through the crew packet: don't show it twice.
-            if (body.senderId !in AppState.friends.value) AppState.events.tryEmit(MeshEvent.SosReceived(name, pos))
+            // No MeshEvent here: B's Notifier alarms on every new sosAlerts entry.
             MeshLog.add("STAFF: SOS from $name ($hopsAway hop(s))")
         } else if (body.timestamp > existing.timestamp) {
             AppState.sosAlerts.update { list ->
@@ -178,7 +180,7 @@ class Router(
         val aad = PacketCodec.aad(h)
         for ((sosId, out) in Staff.outgoing) {               // receipts for my own SOS
             val body = StaffCrypto.openReceipt(out.keys, packet.encryptedBody, aad)?.let { PacketCodec.decodeBody(it) } ?: continue
-            if (body.refMsgId != sosId || !isFresh(body, now)) return
+            if (body.refMsgId != out.keys.id || !isFresh(body, now)) return
             val status = body.text?.let { t -> SosStatus.values().firstOrNull { it.name == t } } ?: return
             val mine = AppState.mySos.value
             if (mine != null && mine.msgId == sosId && status.ordinal > mine.status.ordinal) {
@@ -199,6 +201,10 @@ class Router(
     }
 
     private fun onBytes(from: String, bytes: ByteArray) {
+        if (bytes.isNotEmpty() && bytes[0] == CrowdMesh.MAGIC) {   // crowd sketch from a direct neighbour
+            CrowdMesh.onGossip(bytes)
+            return
+        }
         val now = now()
         val packet = PacketCodec.fromBytes(bytes)
         if (packet == null || packet.header.version != PacketCodec.VERSION) {
