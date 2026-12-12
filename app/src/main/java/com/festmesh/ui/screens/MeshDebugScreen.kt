@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,8 +29,12 @@ import com.festmesh.mesh.Mesh
 import com.festmesh.mesh.MeshApi
 import com.festmesh.mesh.MeshDebug
 import com.festmesh.mesh.MeshLog
+import com.festmesh.mesh.Staff
 import com.festmesh.model.LocationMode
+import com.festmesh.model.SosStatus
 import com.festmesh.state.AppState
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.flow.update
 
 /**
@@ -94,6 +99,8 @@ fun MeshDebugScreen() {
             }
         }
 
+        item { StaffSection() }
+
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToggleRow("Demo location (tap map)", mode == LocationMode.DEMO) {
@@ -121,6 +128,50 @@ fun MeshDebugScreen() {
 
         items(log) { line ->
             Text(line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Test controls for staff mode + SOS receipts (B builds the real staff screen). */
+@Composable
+private fun StaffSection() {
+    val staffMode by AppState.staffMode.collectAsStateWithLifecycle()
+    val server by AppState.staffServer.collectAsStateWithLifecycle()
+    val alerts by AppState.sosAlerts.collectAsStateWithLifecycle()
+    val mySos by AppState.mySos.collectAsStateWithLifecycle()
+    val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val text = result.contents
+        if (text != null && !MeshApi.joinStaff(text)) MeshLog.add("not a valid staff QR")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Staff / SOS", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { MeshApi.sendSos() }) { Text("Send test SOS") }
+            if (staffMode) {
+                OutlinedButton(onClick = { MeshApi.leaveStaff() }) { Text("Leave staff mode") }
+            } else {
+                OutlinedButton(onClick = {
+                    scan.launch(
+                        ScanOptions().setPrompt("Scan the staff QR").setBeepEnabled(false).setOrientationLocked(false),
+                    )
+                }) { Text("Scan staff QR") }
+            }
+        }
+        mySos?.let { Text("My SOS: ${it.status}") }
+        if (staffMode) {
+            Text("STAFF MODE: ${Staff.name}")
+            Text(
+                server?.let { "Control room: ${it.url ?: "no Wi-Fi address yet"}   code ${it.pairCode}" }
+                    ?: "Web server off (mesh not running)",
+                fontFamily = FontFamily.Monospace,
+            )
+            if (alerts.isEmpty()) Text("No SOS yet", style = MaterialTheme.typography.bodySmall)
+            alerts.forEach { a ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${a.fromName}: ${a.status}, ${a.hops} hop(s)", Modifier.weight(1f))
+                    if (a.status != SosStatus.COMING) Button(onClick = { MeshApi.answerSos(a.msgId) }) { Text("Coming") }
+                }
+            }
         }
     }
 }

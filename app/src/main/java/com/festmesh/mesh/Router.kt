@@ -1,6 +1,8 @@
 package com.festmesh.mesh
 
 import com.festmesh.crypto.GroupCrypto
+import com.festmesh.crypto.StaffCrypto
+import com.festmesh.model.AckStatus
 import com.festmesh.model.ChatMessage
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
@@ -10,6 +12,8 @@ import com.festmesh.model.Packet
 import com.festmesh.model.PacketBody
 import com.festmesh.model.PacketHeader
 import com.festmesh.model.PacketType
+import com.festmesh.model.SosAlert
+import com.festmesh.model.SosStatus
 import com.festmesh.model.Ttl
 import com.festmesh.state.AppState
 import com.festmesh.state.Prefs
@@ -37,6 +41,10 @@ import kotlin.random.Random
  *     sent to every NEW neighbour
  *
  * Hops shown in the UI = relays on the way + 1 (a direct neighbour is "1 hop").
+ *
+ * Staff SOS (groupTag = StaffCrypto.SOS_TAG) and receipts (RECEIPT_TAG) are relayed by every phone,
+ * whatever its crew. Staff phones open the SOS (a forged one is dropped, not relayed) and answer
+ * DELIVERED; the sender (and other staff) read the receipts with the per-SOS receipt key.
  */
 class Router(
     private val transport: MeshTransport,
@@ -71,22 +79,123 @@ class Router(
             MeshLog.add("not in a group: ${body.type} not sent")
             return null
         }
-        val msgId = Random.nextLong()
-        val header = PacketHeader(
-            version = PacketCodec.VERSION,
-            msgId = msgId,
-            ttl = Ttl.forType(body.type),
-            hops = 0,
-            groupTag = tagOf(group.key),
-        )
+        val header = newHeader(Ttl.forType(body.type), tagOf(group.key))
         val encrypted = GroupCrypto.encrypt(group.key, PacketCodec.encodeBody(body), PacketCodec.aad(header))
+        flood(header, encrypted, body, body.type.name)
+        return header.msgId
+    }
+
+    private fun newHeader(ttl: Int, groupTag: Int) = PacketHeader(
+        version = PacketCodec.VERSION,
+        msgId = Random.nextLong(),
+        ttl = ttl,
+        hops = 0,
+        groupTag = groupTag,
+    )
+
+    private fun flood(header: PacketHeader, encrypted: ByteArray, body: PacketBody?, label: String) {
         val bytes = PacketCodec.toBytes(Packet(header, encrypted))
-        seen[msgId] = now()
+        seen[header.msgId] = now()
         remember(bytes, header, body)
         transport.send(bytes)
         AppState.meshStats.update { it.copy(sent = it.sent + 1) }
-        MeshLog.add("sent ${body.type} (${bytes.size} B) to ${transport.neighbours.value.size} neighbour(s)")
-        return msgId
+        MeshLog.add("sent $label (${bytes.size} B) to ${transport.neighbours.value.size} neighbour(s)")
+    }
+
+    // ---- SOS to festival staff (crypto/StaffCrypto.kt) ----
+
+    /** My SOS (or a re-send: body.refMsgId = first msgId, same [out]) to the staff key. Returns its msgId. */
+    fun sendStaffSos(body: PacketBody, out: StaffCrypto.Outgoing): Long {
+        val header = newHeader(STAFF_TTL, StaffCrypto.SOS_TAG)
+        val sealed = StaffCrypto.sealSos(out, PacketCodec.encodeBody(body), PacketCodec.aad(header))
+        flood(header, sealed, null, "staff SOS")
+        return header.msgId
+    }
+
+    /** Staff side: DELIVERED / COMING receipt for an SOS this phone could read. */
+    fun sendReceipt(sosMsgId: Long, status: SosStatus) {
+        val keys = Staff.received[sosMsgId] ?: return
+        val body = Mesh.body(PacketType.ACK, text = status.name, refMsgId = sosMsgId).copy(senderName = Staff.name)
+        val header = newHeader(STAFF_TTL, StaffCrypto.RECEIPT_TAG)
+        flood(header, StaffCrypto.sealReceipt(keys, PacketCodec.encodeBody(body), PacketCodec.aad(header)), null, "receipt $status")
+    }
+
+    /** Staff side: "on my way", sent 3 times 1 min apart so it gets through a patchy mesh. */
+    fun sendComing(sosMsgId: Long) {
+        scope.launch {
+            repeat(3) { i ->
+                if (i > 0) delay(60_000)
+                sendReceipt(sosMsgId, SosStatus.COMING)
+            }
+        }
+    }
+
+    /** Returns true to keep relaying it. */
+    private fun onStaffSos(packet: Packet, h: PacketHeader, now: Long): Boolean {
+        val key = Staff.privateKey ?: return true            // not staff: can't read it, just pass it on
+        val opened = StaffCrypto.openSos(key, packet.encryptedBody, PacketCodec.aad(h))
+        val body = opened?.second?.let { PacketCodec.decodeBody(it) }
+        if (opened == null || body == null || body.type != PacketType.SOS) {
+            drop("staff SOS failed authentication (not for the staff key, or tampered)")
+            return false
+        }
+        if (!isFresh(body, now)) {
+            drop("staff SOS too old, or the sender's clock is off")
+            return false
+        }
+        if (body.senderId == Prefs.senderId()) return true
+        val lat = body.lat ?: return true
+        val lon = body.lon ?: return true
+        val original = body.refMsgId ?: h.msgId               // a re-send carries the first msgId
+        Staff.rememberReceived(original, opened.first)
+        val name = body.senderName ?: "Someone"
+        val pos = GeoPoint(lat, lon)
+        val hopsAway = h.hops + 1
+        val existing = AppState.sosAlerts.value.firstOrNull { it.msgId == original }
+        if (existing == null) {
+            val alert = SosAlert(original, name, pos, body.timestamp, hopsAway, SosStatus.DELIVERED, body.accuracyM, body.battery)
+            AppState.sosAlerts.update { listOf(alert) + it }
+            // A friend's SOS already pops up through the crew packet: don't show it twice.
+            if (body.senderId !in AppState.friends.value) AppState.events.tryEmit(MeshEvent.SosReceived(name, pos))
+            MeshLog.add("STAFF: SOS from $name ($hopsAway hop(s))")
+        } else if (body.timestamp > existing.timestamp) {
+            AppState.sosAlerts.update { list ->
+                list.map {
+                    if (it.msgId != original) it
+                    else it.copy(position = pos, timestamp = body.timestamp, hops = hopsAway, accuracyM = body.accuracyM, battery = body.battery)
+                }
+            }
+            MeshLog.add("STAFF: SOS update from $name")
+        }
+        // Answer every copy: a re-send means the sender hasn't heard back yet.
+        val status = if (original in Staff.answered) SosStatus.COMING else SosStatus.DELIVERED
+        scope.launch { sendReceipt(original, status) }
+        return true                                           // other staff phones should see it too
+    }
+
+    /** Receipts are always relayed; here we only check whether one is for us. */
+    private fun onReceipt(packet: Packet, h: PacketHeader, now: Long) {
+        val aad = PacketCodec.aad(h)
+        for ((sosId, out) in Staff.outgoing) {               // receipts for my own SOS
+            val body = StaffCrypto.openReceipt(out.keys, packet.encryptedBody, aad)?.let { PacketCodec.decodeBody(it) } ?: continue
+            if (body.refMsgId != sosId || !isFresh(body, now)) return
+            val status = body.text?.let { t -> SosStatus.values().firstOrNull { it.name == t } } ?: return
+            val mine = AppState.mySos.value
+            if (mine != null && mine.msgId == sosId && status.ordinal > mine.status.ordinal) {
+                AppState.mySos.value = mine.copy(status = status)
+                MeshLog.add("SOS receipt: $status from ${body.senderName ?: "staff"} (${h.hops + 1} hop(s))")
+            }
+            return
+        }
+        for ((sosId, keys) in Staff.received) {               // another staff phone answering an SOS I have
+            val body = StaffCrypto.openReceipt(keys, packet.encryptedBody, aad)?.let { PacketCodec.decodeBody(it) } ?: continue
+            if (body.refMsgId != sosId || body.senderId == Prefs.senderId() || body.text != SosStatus.COMING.name) return
+            AppState.sosAlerts.update { list ->
+                list.map { if (it.msgId == sosId && it.status != SosStatus.COMING) it.copy(status = SosStatus.COMING) else it }
+            }
+            MeshLog.add("STAFF: ${body.senderName ?: "another staff phone"} is on the way")
+            return
+        }
     }
 
     private fun onBytes(from: String, bytes: ByteArray) {
@@ -107,7 +216,11 @@ class Router(
 
         var body: PacketBody? = null
         val group = AppState.group.value
-        if (group != null && h.groupTag == tagOf(group.key)) {
+        if (h.groupTag == StaffCrypto.SOS_TAG) {
+            if (!onStaffSos(packet, h, now)) return
+        } else if (h.groupTag == StaffCrypto.RECEIPT_TAG) {
+            onReceipt(packet, h, now)
+        } else if (group != null && h.groupTag == tagOf(group.key)) {
             val plain = GroupCrypto.decrypt(group.key, packet.encryptedBody, PacketCodec.aad(h))
             body = plain?.let { PacketCodec.decodeBody(it) }
             if (body == null) {
@@ -150,7 +263,7 @@ class Router(
     /** Sends an ACK for a MEET (or SOS). "coming" is never downgraded to "seen". */
     fun answer(refMsgId: Long, status: String) {
         val current = myAnswers[refMsgId]
-        val newStatus = if (current == "coming") "coming" else status
+        val newStatus = if (current == AckStatus.COMING) AckStatus.COMING else status
         myAnswers[refMsgId] = newStatus
         val me = Prefs.senderId()
         AppState.acks.update { all ->
@@ -216,7 +329,7 @@ class Router(
                     MeshLog.add("MEET from $name: ${point.label}")
                 }
                 // Answer every copy: a resend means the sender didn't get our earlier ACK.
-                scope.launch { answer(original, myAnswers[original] ?: "seen") }
+                scope.launch { answer(original, myAnswers[original] ?: AckStatus.SEEN) }
             }
 
             PacketType.ACK -> {
@@ -224,7 +337,7 @@ class Router(
                 val status = b.text ?: return
                 AppState.acks.update { all ->
                     val forRef = all[ref] ?: emptyMap()
-                    if (forRef[b.senderId] == "coming" && status == "seen") all   // never downgrade
+                    if (forRef[b.senderId] == AckStatus.COMING && status == AckStatus.SEEN) all   // never downgrade
                     else all + (ref to (forRef + (b.senderId to status)))
                 }
                 MeshLog.add("ACK from $name: $status")
@@ -295,6 +408,7 @@ class Router(
         private const val MAX_AGE_LOC_S = 3_600L
         private const val MAX_FUTURE_S = 300L
         private const val RELAY_JITTER_MS = 200L
+        private const val STAFF_TTL = 16           // staff may be further away than friends
         private const val DEFAULT_COLOR = 0xFF9E9E9E
     }
 }

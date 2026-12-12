@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.festmesh.mesh.MeshLog
 import com.festmesh.mesh.MeshService
+import com.festmesh.mesh.Staff
 import com.festmesh.state.AppState
 import com.festmesh.state.Prefs
 import com.festmesh.ui.FestMeshApp
@@ -42,6 +43,7 @@ class MainActivity : ComponentActivity() {
         Prefs.init(this)
         if (AppState.me.value == null) AppState.me.value = Prefs.loadMe()
         if (AppState.group.value == null) AppState.group.value = Prefs.loadGroup()
+        Staff.loadSaved()
 
         // Onboarding already done -> ask right away (no dialog if already granted).
         // Otherwise onboarding explains the permissions first and then emits requestPermissions.
