@@ -8,8 +8,8 @@ Find your friends at a festival with no phone signal. Phones relay small encrypt
 
 | Person | Owns | Folders / files |
 | --- | --- | --- |
-| **A – mesh** | Nearby link, relay rules, encryption, GPS, foreground service, permissions | `mesh/` (not `FakeFriends.kt`), `crypto/`, `location/`, `MainActivity.kt`, `AndroidManifest.xml` |
-| **B – app + pitch** | Map, chat, group/QR, notifications, simulator page, slides | `ui/`, `map/`, `notify/`, `mesh/FakeFriends.kt`, `res/`, `assets/`, `simulator/`, `pitch/` |
+| **A – mesh** | Nearby link, relay rules, encryption, GPS, foreground service, permissions | `mesh/` (not `FakeFriends.kt`), `crypto/`, `location/`, `ui/screens/MeshDebugScreen.kt`, `MainActivity.kt`, `AndroidManifest.xml` |
+| **B – app + pitch** | Map, chat, group/QR, notifications, simulator page, slides | `ui/` (not `MeshDebugScreen.kt`), `map/`, `notify/`, `mesh/FakeFriends.kt`, `res/`, `assets/`, `simulator/`, `pitch/` |
 | Shared contract | Changed only by adding, after both agree, in its own small commit | `model/`, `state/AppState.kt`, `mesh/MeshApi.kt` signatures, Gradle files, `README.md`, `CLAUDE.md` |
 
 UI → mesh goes through `MeshApi`; mesh → UI goes through `AppState` (StateFlows + `events`). Person B can build every screen before the mesh works: turn on **Mesh tab → Fake friends**.
