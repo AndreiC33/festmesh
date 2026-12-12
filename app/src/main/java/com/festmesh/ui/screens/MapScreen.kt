@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.components.CrowdSection
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.layout.height
@@ -100,7 +101,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MapScreen() {
     val context = LocalContext.current
-    val venue = remember { runCatching { Venue.load(context) } }
+    val venue = remember { runCatching { Venue.cached(context) } }
     venue.exceptionOrNull()?.let {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text("Couldn't load venue.json: ${it.message}", color = Bp.Label2)
@@ -282,7 +283,7 @@ private fun MapContent(venue: Venue) {
                         FriendCard(f, me, now, onClose = { selection = null }, onFind = { finding = target }, Modifier.padding(horizontal = 16.dp))
                     }
                     is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == target.id }?.let { lm ->
-                        LandmarkCard(lm, me, onClose = { selection = null }, onFind = { finding = target }, Modifier.padding(horizontal = 16.dp))
+                        LandmarkCard(lm, me, now, onClose = { selection = null }, onFind = { finding = target }, Modifier.padding(horizontal = 16.dp))
                     }
                     is MapSpot -> SpotCard(target, me, onClose = { spot = null }, onFind = { findSpot = target }, Modifier.padding(horizontal = 16.dp))
                     else -> Box(Modifier.fillMaxWidth())
@@ -435,7 +436,7 @@ private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit,
 }
 
 @Composable
-private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
+private fun LandmarkCard(lm: Landmark, me: GeoPoint?, now: Long, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // Same bubble as on the map ("A", "12" in purple / pink), so the card and the map match.
@@ -447,6 +448,8 @@ private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, onFin
             }
             CloseButton(onClose)
         }
+        // How busy it is there right now (anonymous counts from the mesh, model/Crowd.kt).
+        CrowdSection(lm, now)
         Row {
             Spacer(Modifier.weight(1f))
             PillButton("Take me there", onClick = onFind, size = PillSize.S, variant = PillVariant.QUIET, icon = FmIcons.Navigate)

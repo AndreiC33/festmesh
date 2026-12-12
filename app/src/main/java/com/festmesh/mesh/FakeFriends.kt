@@ -1,5 +1,8 @@
 package com.festmesh.mesh
 
+import com.festmesh.ui.model.Crowds
+import com.festmesh.map.CrowdDemo
+import com.festmesh.map.Venue
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.coroutineScope
 import com.festmesh.model.SosStatus
@@ -68,6 +71,30 @@ object FakeFriends {
             }
         }
         staffDemo = scope.launch { playStaff() }
+        crowdDemo = scope.launch { playCrowd() }
+    }
+
+    private var crowdDemo: Job? = null
+
+    /**
+     * Crowd demo: per-place counts from the simulator's crowd model (map/CrowdDemo.kt) into
+     * AppState.crowd every 30 s, plus the last hour backfilled so the place card's sparkline has a shape.
+     */
+    private suspend fun playCrowd() {
+        var venue = Venue.loadedOrNull()
+        while (venue == null) { delay(1_000); venue = Venue.loadedOrNull() }
+        val demo = CrowdDemo(venue)
+        val start = now()
+        Crowds.history.value = buildMap<String, MutableList<Crowds.Sample>> {
+            for (k in 20 downTo 1) {
+                val t = start - k * 180L
+                demo.at(t).forEach { (id, c) -> getOrPut(id) { mutableListOf() } += Crowds.Sample(t, c.phones) }
+            }
+        }
+        while (true) {
+            AppState.crowd.value = demo.at(now())
+            delay(30_000)
+        }
     }
 
     private var staffDemo: Job? = null
@@ -108,6 +135,10 @@ object FakeFriends {
         job = null
         staffDemo?.cancel()
         staffDemo = null
+        crowdDemo?.cancel()
+        crowdDemo = null
+        AppState.crowd.value = emptyMap()
+        Crowds.history.value = emptyMap()
         AppState.sosAlerts.update { list -> list.filter { it.msgId !in SOS_IDS } }
         script?.cancel()
         script = null
