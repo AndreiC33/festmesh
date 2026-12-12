@@ -15,8 +15,8 @@ Paths are relative to `app/src/main/java/com/festmesh/` unless they start with `
 
 | Owner | Files |
 | --- | --- |
-| **A – mesh** | `mesh/` (except `FakeFriends.kt`), `crypto/`, `location/`, `ui/screens/MeshDebugScreen.kt` (the Mesh tab), `MainActivity.kt`, `app/src/main/AndroidManifest.xml` |
-| **B – app + pitch** | `ui/` (except `screens/MeshDebugScreen.kt`), `map/`, `notify/`, `mesh/FakeFriends.kt`, `app/src/main/res/`, `app/src/main/assets/`, `simulator/`, `pitch/` |
+| **A – mesh** | `mesh/` (except `FakeFriends.kt`), `crypto/`, `location/`, `ui/screens/MeshDebugScreen.kt` (the Mesh tab), `MainActivity.kt`, `app/src/main/AndroidManifest.xml`, `simulator/` |
+| **B – app + pitch** | `ui/` (except `screens/MeshDebugScreen.kt`), `map/`, `notify/`, `mesh/FakeFriends.kt`, `app/src/main/res/`, `app/src/main/assets/`, `pitch/` |
 | **Shared contract** | `model/`, `state/` (`AppState.kt`, `Prefs.kt`), the signatures in `mesh/MeshApi.kt`, `build.gradle.kts`, `app/build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `README.md`, `CLAUDE.md` |
 
 - Only edit files your person owns.
