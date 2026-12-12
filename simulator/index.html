@@ -2,62 +2,535 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FestMesh – crowd simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FestMesh · crowd simulator</title>
 <style>
-  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; }
-  header { padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  canvas { display: block; margin: 0 auto; background: #1b1b1b; }
-  button, input { font: inherit; }
+  :root {
+    --bg: #050505; --surface: #0c0d0c; --surface2: #161816; --surface3: #232523;
+    --label: #ffffff; --label2: rgba(255,255,255,.66); --label3: rgba(255,255,255,.48);
+    --edge: rgba(255,255,255,.09); --edge2: rgba(255,255,255,.14);
+    --green: #00ff00; --red: #ff453a; --gold: #ffc94d; --magenta: #e24cf8; --cyan: #35d0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--label);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 18px 24px 8px; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .5px; text-transform: uppercase; font-weight: 900; }
+  h1 span { color: var(--green); }
+  .sub { color: var(--label2); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 8px 24px 24px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .mapwrap { position: relative; background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; overflow: hidden; }
+  canvas#map { display: block; width: 100%; height: auto; }
+  .overlay { position: absolute; left: 14px; top: 14px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+  .pill { background: rgba(5,5,5,.82); border: 1px solid var(--edge2); border-radius: 999px; padding: 6px 12px;
+    font-weight: 700; font-size: 12px; letter-spacing: .6px; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .legend { position: absolute; right: 14px; bottom: 14px; background: rgba(5,5,5,.82); border: 1px solid var(--edge2);
+    border-radius: 12px; padding: 8px 12px; font-size: 12px; color: var(--label2); pointer-events: none; }
+  .legend div { display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  aside { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--label3); font-weight: 700; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; margin: 8px 0; }
+  .row label { color: var(--label2); font-size: 13px; }
+  .row output { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .row input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--green); }
+  .checks label { display: flex; gap: 8px; align-items: center; margin: 6px 0; color: var(--label2); cursor: pointer; }
+  .checks input { accent-color: var(--green); width: 16px; height: 16px; }
+  select { background: var(--surface2); color: var(--label); border: 1px solid var(--edge2); border-radius: 8px; padding: 4px 8px; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { font: inherit; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; font-size: 12px;
+    border-radius: 999px; padding: 11px 12px; cursor: pointer; border: 1px solid var(--edge2); background: var(--surface2); color: var(--label); }
+  button.primary { background: var(--green); color: #000; border-color: var(--green); grid-column: 1 / -1; font-size: 14px; }
+  button:hover { filter: brightness(1.15); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--surface2); border-radius: 12px; padding: 10px 12px; }
+  .stat .v { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 11px; color: var(--label3); text-transform: uppercase; letter-spacing: .6px; }
+  .stat.wide { grid-column: 1 / -1; }
+  .crew { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+  .crew div { display: flex; justify-content: space-between; font-size: 13px; color: var(--label2); font-variant-numeric: tabular-nums; }
+  .crew b { color: var(--label); font-weight: 600; }
+  .ok { color: var(--green) !important; } .wait { color: var(--label3) !important; }
+  canvas#chart { width: 100%; height: 120px; display: block; }
+  .note { color: var(--label3); font-size: 12px; }
+  .note b { color: var(--label2); }
 </style>
 </head>
 <body>
 <header>
-  <strong>FestMesh simulator</strong>
-  <label>People <input id="n" type="number" value="20000" min="100" max="50000" step="1000"></label>
-  <label>Radio range (m) <input id="range" type="number" value="20" min="5" max="100"></label>
-  <label>TTL <input id="ttl" type="number" value="10" min="1" max="30"></label>
-  <button id="reset">New crowd</button>
-  <button id="send">Send a message</button>
-  <span id="status"></span>
+  <h1>Fest<span>Mesh</span> · crowd simulator</h1>
+  <div class="sub">How one message spreads phone-to-phone through a festival crowd, with no signal and no Wi-Fi.</div>
 </header>
-<canvas id="c" width="1000" height="700"></canvas>
-<script>
-// Festival area in metres (rough). TODO: draw the real festival map image as the background.
-const AREA_W = 800, AREA_H = 560;
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-let people = [];
+<main>
+  <section>
+    <div class="mapwrap">
+      <canvas id="map"></canvas>
+      <div class="overlay">
+        <div class="pill"><span class="dot" id="statusDot"></span><span id="statusText">Ready</span></div>
+        <div class="pill" id="clock">t = 0.0 s</div>
+      </div>
+      <div class="legend" id="legend">
+        <div><span class="sw" style="background:rgba(255,255,255,.45)"></span>phone, not reached yet</div>
+        <div><span class="sw" style="background:var(--green)"></span>has the message</div>
+        <div><span class="sw" style="border:2px solid var(--green)"></span>sender</div>
+        <div><span class="sw" style="border:2px solid var(--cyan)"></span>sender's crew</div>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 4px 0">
+      <b>Model:</b> every phone links to random phones it discovers within radio range (Bluetooth via Google Nearby,
+      at most <i>links per phone</i>, like the app). A message is passed on hop by hop (~0.25 s per hop)
+      until its TTL runs out. With <i>people walk</i> and <i>store-and-forward</i> on, phones carry the message
+      and hand it to new neighbours as they move, like the real Router's store. The organiser heatmap uses only anonymous counts per 15 m cell.
+    </p>
+  </section>
 
-function newCrowd() {
-  const n = +document.getElementById('n').value;
-  people = Array.from({ length: n }, () => ({
-    x: Math.random() * AREA_W,
-    y: Math.random() * AREA_H,
-    reachedAt: null,   // simulation step when the message arrived
-  }));
-  draw();
+  <aside>
+    <div class="card">
+      <h2>Crowd &amp; radio</h2>
+      <div class="row"><label for="n">Phones with FestMesh</label><output id="nOut"></output>
+        <input id="n" type="range" min="1000" max="50000" step="1000" value="20000"></div>
+      <div class="row"><label for="range">Radio range</label><output id="rangeOut"></output>
+        <input id="range" type="range" min="10" max="60" step="1" value="25"></div>
+      <div class="row"><label for="k">Links per phone</label><output id="kOut"></output>
+        <input id="k" type="range" min="1" max="8" step="1" value="4"></div>
+      <div class="row"><label for="ttl">TTL (max hops − 1)</label><output id="ttlOut"></output>
+        <input id="ttl" type="range" min="1" max="40" step="1" value="10"></div>
+      <div class="row"><label for="relay">Relay chance</label><output id="relayOut"></output>
+        <input id="relay" type="range" min="10" max="100" step="5" value="100"></div>
+      <div class="checks">
+        <label><input type="checkbox" id="walk"> People walk</label>
+        <label><input type="checkbox" id="store" checked> Store-and-forward</label>
+        <label><input type="checkbox" id="heat"> Organiser view: crowd heatmap</label>
+        <label>Speed <select id="speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="5">5×</option><option value="30">30×</option></select></label>
+      </div>
+    </div>
+
+    <div class="buttons">
+      <button class="primary" id="send">Send a message</button>
+      <button id="newCrowd">New crowd</button>
+      <button id="reset">Clear message</button>
+    </div>
+
+    <div class="card">
+      <h2>Result</h2>
+      <div class="stats">
+        <div class="stat"><div class="v" id="sReached">0</div><div class="k">phones reached</div></div>
+        <div class="stat"><div class="v" id="sPct">0%</div><div class="k">of the crowd</div></div>
+        <div class="stat"><div class="v" id="sHops">0</div><div class="k">max hops</div></div>
+        <div class="stat"><div class="v" id="sTx">0</div><div class="k">radio sends</div></div>
+        <div class="stat"><div class="v" id="sLinks">0</div><div class="k">avg links / phone</div></div>
+        <div class="stat"><div class="v" id="sIso">0%</div><div class="k">phones alone</div></div>
+        <div class="stat wide"><div class="k">Sender's crew (5 friends, 60–300 m away)</div>
+          <div class="crew" id="crewList"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Crowd reached over time</h2>
+      <canvas id="chart"></canvas>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+// ---------- Festival geometry (Nibiru 2026 map, from app/src/main/assets/venue.json) ----------
+const WORLD_W = 722, WORLD_H = 465;                 // metres covered by the cropped map
+const CROP = { x: 1480, y: 385, w: 2360, h: 1520 }; // crop of nibiru_map.webp used by the app
+// [x fraction, y fraction, type, name, crowd weight]
+const LM = [[0.7322,0.1961,"stage","Nibiru Central Stage",6],[0.1127,0.4138,"sport","Roller rink by Energy Games",0.6],[0.2623,0.4112,"music","The Bus",4],[0.4678,0.8145,"stage","Nibiru Arena",6],[0.25,0.1085,"experience","Parc de distracții",1],[0.1237,0.227,"bar","Berăria Nibiru by Ursus",1.5],[0.589,0.4546,"experience","Nibiru Space Theatre",1],[0.2106,0.4704,"experience","Expo Reptile",1],[0.5602,0.4888,"music","Piațeta Nibiru",4],[0.3767,0.5151,"experience","Tiroliana Lidl",1],[0.6186,0.602,"stage","The Fool Stand-up Comedy",6],[0.3212,0.6329,"experience","Muzeul Planetelor",1],[0.6602,0.6724,"experience","Hype Play",1],[0.6136,0.1428,"toilets","Toalete",0.5],[0.0576,0.2178,"toilets","Toalete",0.5],[0.5534,0.727,"toilets","Toalete",0.5],[0.0839,0.2316,"bar","Bar",1.5],[0.1509,0.2316,"bar","Bar",1.5],[0.3093,0.1362,"bar","Bar",1.5],[0.3419,0.152,"bar","Bar",1.5],[0.6487,0.2053,"bar","Bar",1.5],[0.3525,0.254,"bar","Bar",1.5],[0.7267,0.3263,"bar","Bar",1.5],[0.328,0.3974,"bar","Bar",1.5],[0.3864,0.4493,"bar","Bar",1.5],[0.7606,0.4697,"bar","Bar",1.5],[0.6831,0.5013,"bar","Bar",1.5],[0.578,0.5697,"bar","Bar",1.5],[0.6602,0.5605,"bar","Bar",1.5],[0.372,0.6,"bar","Bar",1.5],[0.739,0.5947,"bar","Bar",1.5],[0.4013,0.6855,"bar","Bar",1.5],[0.5377,0.7928,"bar","Bar",1.5],[0.2784,0.1099,"bar","Bar",1.5],[0.3521,0.2895,"sport","Teren de basket by BT",0.6],[0.3958,0.2921,"sport","Terenuri de padel by Lidl",0.6],[0.3263,0.154,"music","Domeniile Mitroi",4],[0.225,0.3322,"experience","Roata panoramică",1],[0.6585,0.4349,"experience","Internet café: Aryo Gaming /",1],[0.6869,0.4599,"experience","Soundwaves Tattoo",1],[0.6267,0.3737,"bar","Bar",1.5],[0.4928,0.3421,"music","Eclipse Music Spot",4],[0.5538,0.3882,"experience","Codițe Afro by Nazra",1],[0.3695,0.148,"food","Pizza Vibe",0.6],[0.3873,0.148,"food","Nikos Greek Taverna",0.6],[0.4093,0.148,"food","Burgr Factory",0.6],[0.4517,0.148,"food","August Rumenit",0.6],[0.4712,0.148,"food","Splendid Chicken",0.6],[0.4928,0.148,"food","Cartofisserie",0.6],[0.5131,0.148,"food","La Mici",0.6],[0.5398,0.148,"food","Treevi & Bao House",0.6],[0.5623,0.148,"food","The Food Story",0.6],[0.0932,0.1664,"food","Cartofisserie",0.6],[0.0932,0.2013,"food","Pizza Mafia",0.6],[0.4441,0.2296,"food","Trenta Pizza",0.6],[0.2979,0.2368,"food","Famous Waffles",0.6],[0.3377,0.2454,"cafe","KAF",0.6],[0.5758,0.2967,"cafe","Daiana Dines",0.6],[0.6246,0.3033,"food","Reina",0.6],[0.5619,0.3355,"cafe","Tanz",0.6],[0.653,0.3579,"food","American Ice Cream",0.6],[0.4691,0.3816,"cafe","Domeniile Ostrov",0.6],[0.6585,0.3816,"food","Meat Inc",0.6],[0.5479,0.4039,"food","Transalpina",0.6],[0.6784,0.4112,"food","Pokka Churros",0.6],[0.6462,0.5237,"food","Vitium Burgers",0.6],[0.2441,0.1546,"food","Galactic Popcorn",0.6],[0.4839,0.3085,"cafe","5 to Go",0.6],[0.5034,0.3046,"food","Burgerini",0.6],[0.5174,0.298,"food","Dabo",0.6],[0.5864,0.2908,"cafe","5 to Go",0.6],[0.4848,0.3296,"cafe","Altos Bar",0.6],[0.6424,0.3336,"food","Texas BBQ",0.6],[0.45,0.3967,"food","Japanos",0.6],[0.525,0.4039,"food","Ikaria",0.6],[0.5373,0.4039,"food","Le Jambon",0.6],[0.6682,0.3954,"food","Panadrino",0.6],[0.6597,0.4658,"food","Buzz Over",0.6],[0.6597,0.4822,"food","Ruby",0.6],[0.6314,0.5355,"food","Boutique Sweet",0.6],[0.2746,0.2434,"food","American Ice Cream",0.6],[0.2856,0.2434,"food","Eat Here Donuts",0.6],[0.4708,0.2382,"food","Shaormeria Băneasa",0.6],[0.5788,0.2783,"food","Famous Waffles",0.6],[0.5966,0.2855,"food","Canoleria",0.6],[0.5593,0.3099,"food","Taco Bell",0.6],[0.3936,0.3329,"food","Pizza Mafia",0.6],[0.4555,0.4118,"food","Gold Baklava",0.6],[0.5593,0.4105,"food","Krust",0.6],[0.6822,0.4349,"food","Eat Here Donuts",0.6],[0.6068,0.298,"food","Macaroni",0.6],[0.5331,0.3151,"food","KFC",0.6],[0.6275,0.329,"food","Bulevard Doner",0.6],[0.4356,0.4,"cafe","5 to Go",0.6],[0.4674,0.4026,"food","Sombrero",0.6],[0.6424,0.4335,"cafe","Pick Up Coffee",0.6],[0.6818,0.4783,"food","Lotto",0.6],[0.6725,0.5178,"food","Dooz",0.6],[0.6356,0.5533,"food","La Balci",0.6],[0.5835,0.1474,"food","Sea You Noodles",0.6],[0.1106,0.1559,"food","Plescavita",0.6],[0.3835,0.2414,"food","Dominos",0.6],[0.4411,0.2618,"cafe","Book Zone + Cafenea",0.6],[0.6424,0.4145,"food","Vafe Obraznice",0.6],[0.6547,0.4099,"food","Pure Vibe",0.6],[0.6686,0.4533,"food","Kranz",0.6],[0.7453,0.6697,"medic","Caravana cu medici",0],[0.3962,0.7974,"bar","Bar",1.5],[0.0517,0.375,"medic","Spital",0],[0.0322,0.0362,"entrance","Acces rapid",1],[0.6814,0.1421,"medic","Caravana cu medici",0],[0.8059,0.9204,"entrance","Acces rapid",1]];
+const SIGMA = { stage: 32, music: 22, bar: 9, food: 8, experience: 14, toilets: 6, entrance: 12, cafe: 8, sport: 12 };
+const HOP_DELAY = 0.25;     // simulated seconds per hop (Bluetooth send + 0-200 ms relay jitter)
+const STORE_S = 600;        // store-and-forward window (Router.STORE_S)
+const HEAT_MIN = 0.55;      // heatmap: share of the busiest density below which a cell stays clear
+const CREW_NAMES = ["Ana", "Vlad", "Ioana", "Radu", "Maria"];
+const C = { green: "#00ff00", cyan: "#35d0ff", gold: "#ffc94d", magenta: "#e24cf8" };
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const canvas = $("map"), ctx = canvas.getContext("2d");
+const chart = $("chart"), cctx = chart.getContext("2d");
+const ui = {
+  n: $("n"), range: $("range"), k: $("k"), ttl: $("ttl"), relay: $("relay"),
+  walk: $("walk"), store: $("store"), heat: $("heat"), speed: $("speed"),
+};
+const fmt = v => v.toLocaleString("en-US");
+function syncLabels() {
+  $("nOut").textContent = fmt(+ui.n.value);
+  $("rangeOut").textContent = ui.range.value + " m";
+  $("kOut").textContent = ui.k.value;
+  $("ttlOut").textContent = ui.ttl.value;
+  $("relayOut").textContent = ui.relay.value + "%";
 }
 
-function draw() {
-  const sx = canvas.width / AREA_W, sy = canvas.height / AREA_H;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  for (const p of people) {
-    ctx.fillStyle = p.reachedAt === null ? '#555' : '#ff3d7f';
-    ctx.fillRect(p.x * sx, p.y * sy, 2, 2);
+// ---------- Map image (optional: works without it) ----------
+const mapImg = new Image();
+let mapReady = false;
+mapImg.onload = () => { mapReady = true; drawBackgroundCache(); };
+mapImg.src = "../app/src/main/assets/nibiru_map.webp";
+
+// ---------- State ----------
+let N = 0;
+let px, py, tx, ty, spd, mover;           // positions, walk targets, speeds
+let reachedAt, hop, ttlLeft, parent;      // message state per phone
+let adjStart, adj, nearest;               // undirected link graph (CSR)
+let K = 4, RANGE = 25;
+let sender = -1, crew = [], frontier = [];
+let simT = 0, nextHopT = 0, sending = false, reachedCount = 0, txCount = 0, maxHop = 0;
+let lastRebuildReal = 0, lastRebuildSim = 0, topoDirty = true;
+let curve = [];                            // [t, fraction reached]
+
+// ---------- Random helpers ----------
+const rnd = Math.random;
+function gauss() { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 0) v = rnd();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const weighted = LM.filter(l => l[4] > 0);
+const totalW = weighted.reduce((s, l) => s + l[4], 0);
+function pickLandmark() { let r = rnd() * totalW; for (const l of weighted) { r -= l[4]; if (r <= 0) return l; } return weighted[0]; }
+function crowdPoint() {
+  if (rnd() < 0.75) {
+    const l = pickLandmark(), s = SIGMA[l[2]] || 10;
+    return [clamp(l[0] * WORLD_W + gauss() * s, 2, WORLD_W - 2), clamp(l[1] * WORLD_H + gauss() * s, 2, WORLD_H - 2)];
+  }
+  return [2 + rnd() * (WORLD_W - 4), 2 + rnd() * (WORLD_H - 4)];
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// ---------- Crowd ----------
+function newCrowd() {
+  N = +ui.n.value;
+  px = new Float32Array(N); py = new Float32Array(N);
+  tx = new Float32Array(N); ty = new Float32Array(N);
+  spd = new Float32Array(N); mover = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const [x, y] = crowdPoint(); px[i] = x; py[i] = y;
+    mover[i] = rnd() < 0.35 ? 1 : 0;           // ~1/3 walking at any time, the rest dancing/queuing
+    spd[i] = 0.6 + rnd() * 0.8;                 // m/s
+    const [a, b] = crowdPoint(); tx[i] = a; ty[i] = b;
+  }
+  clearMessage();
+  topoDirty = true;
+  rebuildTopology();
+}
+
+// ---------- Link graph ----------
+// Nearby connects to whichever phones it discovers first (effectively random within radio range),
+// and the app keeps at most K connections per phone, counting both directions (MAX_NEIGHBOURS).
+// 1) each phone gathers up to 3K random candidates in range (sampled in dense crowds, so this
+//    stays fast); 2) in random order, phones link while both still have a free slot.
+function rebuildTopology() {
+  K = +ui.k.value; RANGE = +ui.range.value;
+  const cell = RANGE, gx = Math.ceil(WORLD_W / cell), gy = Math.ceil(WORLD_H / cell);
+  const cells = gx * gy, cellOf = new Int32Array(N), count = new Int32Array(cells + 1);
+  for (let i = 0; i < N; i++) {
+    const c = Math.min(gx - 1, px[i] / cell | 0) + Math.min(gy - 1, py[i] / cell | 0) * gx;
+    cellOf[i] = c; count[c + 1]++;
+  }
+  for (let c = 0; c < cells; c++) count[c + 1] += count[c];
+  const start = count.slice(), items = new Int32Array(N), fill = count.slice(0, cells);
+  for (let i = 0; i < N; i++) items[fill[cellOf[i]]++] = i;
+
+  const M = Math.min(24, 3 * K), SAMPLES = 80, R2 = RANGE * RANGE;
+  const cand = new Int32Array(N * M).fill(-1), ncand = new Uint8Array(N);
+  const rs = new Int32Array(9), re = new Int32Array(9);
+  for (let i = 0; i < N; i++) {
+    const cx = cellOf[i] % gx, cy = (cellOf[i] / gx) | 0, x = px[i], y = py[i], base = i * M;
+    let nr = 0, total = 0;
+    for (let yy = Math.max(0, cy - 1); yy <= Math.min(gy - 1, cy + 1); yy++)
+      for (let xx = Math.max(0, cx - 1); xx <= Math.min(gx - 1, cx + 1); xx++) {
+        const c = xx + yy * gx; if (start[c + 1] > start[c]) { rs[nr] = start[c]; re[nr] = start[c + 1]; total += re[nr] - rs[nr]; nr++; }
+      }
+    let n = 0;
+    const consider = j => {
+      if (j === i) return;
+      const ddx = px[j] - x, ddy = py[j] - y; if (ddx * ddx + ddy * ddy > R2) return;
+      for (let q = 0; q < n; q++) if (cand[base + q] === j) return;
+      if (n < M) cand[base + n++] = j;
+    };
+    if (total <= SAMPLES) {
+      // sparse: look at everyone nearby, keep a random subset (reservoir)
+      let seen = 0;
+      for (let r = 0; r < nr; r++) for (let p = rs[r]; p < re[r]; p++) {
+        const j = items[p]; if (j === i) continue;
+        const ddx = px[j] - x, ddy = py[j] - y; if (ddx * ddx + ddy * ddy > R2) continue;
+        if (seen < M) cand[base + seen] = j; else { const k = (rnd() * (seen + 1)) | 0; if (k < M) cand[base + k] = j; }
+        seen++;
+      }
+      n = Math.min(seen, M);
+    } else {
+      // dense: random picks from the surrounding cells
+      for (let t = 0; t < SAMPLES && n < M; t++) {
+        let k = (rnd() * total) | 0, r = 0;
+        while (k >= re[r] - rs[r]) { k -= re[r] - rs[r]; r++; }
+        consider(items[rs[r] + k]);
+      }
+    }
+    ncand[i] = n;
+  }
+  // link in random order while both phones have a free slot
+  const links = new Int32Array(N * K).fill(-1), deg = new Uint8Array(N);
+  const order = new Int32Array(N); for (let i = 0; i < N; i++) order[i] = i;
+  for (let i = N - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = order[i]; order[i] = order[j]; order[j] = t; }
+  for (let o = 0; o < N; o++) {
+    const i = order[o];
+    for (let q = 0; q < ncand[i] && deg[i] < K; q++) {
+      const j = cand[i * M + q]; if (deg[j] >= K) continue;
+      let dup = false; for (let z = 0; z < deg[i]; z++) if (links[i * K + z] === j) { dup = true; break; }
+      if (dup) continue;
+      links[i * K + deg[i]++] = j; links[j * K + deg[j]++] = i;
+    }
+  }
+  adjStart = new Int32Array(N + 1);
+  for (let i = 0; i < N; i++) adjStart[i + 1] = adjStart[i] + deg[i];
+  adj = new Int32Array(adjStart[N]);
+  for (let i = 0; i < N; i++) for (let z = 0; z < deg[i]; z++) adj[adjStart[i] + z] = links[i * K + z];
+  nearest = links;
+  topoDirty = false;
+  updateGraphStats();
+}
+
+function updateGraphStats() {
+  let iso = 0; for (let i = 0; i < N; i++) if (adjStart[i + 1] === adjStart[i]) iso++;
+  $("sLinks").textContent = (adj.length / Math.max(1, N)).toFixed(1);
+  $("sIso").textContent = (100 * iso / Math.max(1, N)).toFixed(1) + "%";
+}
+
+// ---------- Message ----------
+function clearMessage() {
+  reachedAt = new Float32Array(N).fill(-1); hop = new Int16Array(N); ttlLeft = new Int16Array(N); parent = new Int32Array(N).fill(-1);
+  sender = -1; crew = []; frontier = []; simT = 0; nextHopT = 0; sending = false;
+  reachedCount = 0; txCount = 0; maxHop = 0; curve = [];
+  renderCrew(); updateStats();
+}
+
+function reach(j, from) {
+  reachedAt[j] = simT; parent[j] = from;
+  hop[j] = from < 0 ? 0 : hop[from] + 1; ttlLeft[j] = from < 0 ? (+ui.ttl.value + 1) : ttlLeft[from] - 1;
+  if (hop[j] > maxHop) maxHop = hop[j];
+  reachedCount++;
+}
+
+function sendMessage() {
+  clearMessage();
+  // Sender: someone in a stage crowd. Crew: 5 friends spread 60-300 m away.
+  const stages = LM.filter(l => l[2] === "stage" || l[2] === "music");
+  const s = stages[(rnd() * stages.length) | 0];
+  let best = 0, bd = 1e9;
+  for (let i = 0; i < N; i++) { const dx = px[i] - s[0] * WORLD_W, dy = py[i] - s[1] * WORLD_H, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+  sender = best;
+  for (let tries = 0; crew.length < 5 && tries < 200000; tries++) {
+    const j = (rnd() * N) | 0; if (j === sender || crew.includes(j)) continue;
+    const d = Math.hypot(px[j] - px[sender], py[j] - py[sender]);
+    if (d >= 60 && d <= 300) crew.push(j);
+  }
+  reach(sender, -1);
+  frontier = [sender]; sending = true; nextHopT = HOP_DELAY; curve.push([0, 1 / N]);
+  renderCrew();
+}
+
+function hopStep() {
+  const p = +ui.relay.value / 100, next = [];
+  for (const i of frontier) {
+    if (ttlLeft[i] <= 0) continue;
+    if (i !== sender && p < 1 && rnd() > p) continue;
+    const a = adjStart[i], b = adjStart[i + 1];
+    txCount += b - a;
+    for (let e = a; e < b; e++) { const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); next.push(j); } }
+  }
+  frontier = next;
+}
+
+// Store-and-forward: phones that hold the message (within the store window, TTL left)
+// hand it to neighbours they didn't have before, e.g. after people moved.
+function storeForward() {
+  const added = [];
+  for (let i = 0; i < N; i++) {
+    if (reachedAt[i] < 0 || ttlLeft[i] <= 0 || simT - reachedAt[i] > STORE_S) continue;
+    for (let e = adjStart[i]; e < adjStart[i + 1]; e++) {
+      const j = adj[e]; if (reachedAt[j] < 0) { reach(j, i); added.push(j); txCount++; }
+    }
+  }
+  for (const j of added) frontier.push(j);
+}
+
+// ---------- Movement ----------
+function walk(dt) {
+  for (let i = 0; i < N; i++) {
+    if (!mover[i]) continue;
+    const dx = tx[i] - px[i], dy = ty[i] - py[i], d = Math.hypot(dx, dy), step = spd[i] * dt;
+    if (d <= step) { px[i] = tx[i]; py[i] = ty[i]; const [a, b] = crowdPoint(); tx[i] = a; ty[i] = b; if (rnd() < 0.3) mover[i] = 0; }
+    else { px[i] += dx / d * step; py[i] += dy / d * step; }
+  }
+  // people who stopped start walking again now and then
+  const wake = Math.max(1, (N * 0.002 * dt) | 0);
+  for (let w = 0; w < wake; w++) mover[(rnd() * N) | 0] = 1;
+}
+
+// ---------- Rendering ----------
+let bgCache = null, scale = 1, dpr = 1;
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.parentElement.clientWidth;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * WORLD_H / WORLD_W * dpr);
+  scale = canvas.width / WORLD_W;
+  chart.width = Math.round(chart.clientWidth * dpr); chart.height = Math.round(120 * dpr);
+  drawBackgroundCache();
+}
+function drawBackgroundCache() {
+  bgCache = document.createElement("canvas"); bgCache.width = canvas.width; bgCache.height = canvas.height;
+  const b = bgCache.getContext("2d");
+  b.fillStyle = "#0c0d0c"; b.fillRect(0, 0, bgCache.width, bgCache.height);
+  if (mapReady) {
+    b.drawImage(mapImg, CROP.x, CROP.y, CROP.w, CROP.h, 0, 0, bgCache.width, bgCache.height);
+    b.fillStyle = "rgba(5,5,5,0.62)"; b.fillRect(0, 0, bgCache.width, bgCache.height);
+  } else {
+    b.fillStyle = "rgba(255,255,255,0.08)";
+    for (const l of LM) { b.beginPath(); b.arc(l[0] * bgCache.width, l[1] * bgCache.height, 3 * dpr, 0, 7); b.fill(); }
+  }
+  b.font = `${700} ${11 * dpr}px system-ui, sans-serif`; b.fillStyle = "rgba(255,255,255,0.75)"; b.textAlign = "center";
+  for (const l of LM) if (l[2] === "stage") b.fillText(l[3].toUpperCase(), l[0] * bgCache.width, l[1] * bgCache.height - 14 * dpr);
+}
+
+function drawHeatmap() {
+  const cellM = 15, gx = Math.ceil(WORLD_W / cellM), gy = Math.ceil(WORLD_H / cellM), cnt = new Uint16Array(gx * gy);
+  for (let i = 0; i < N; i++) cnt[Math.min(gx - 1, px[i] / cellM | 0) + Math.min(gy - 1, py[i] / cellM | 0) * gx]++;
+  // scale to the 98th percentile of busy cells, so one packed cell doesn't wash out the rest
+  const busy = Array.from(cnt).filter(v => v > 0).sort((a, b) => a - b);
+  const max = Math.max(1, busy[Math.floor(busy.length * 0.98)] || 1);
+  const s = cellM * scale;
+  for (let c = 0; c < cnt.length; c++) {
+    if (!cnt[c]) continue;
+    const f = Math.min(1, Math.sqrt(cnt[c] / max));
+    if (f < HEAT_MIN) continue;   // ignore the thin background crowd: only real crowds light up
+    const g = (f - HEAT_MIN) / (1 - HEAT_MIN);
+    // magenta -> gold as density rises
+    const col = mix([226, 76, 248], [255, 201, 77], g);
+    ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.25 + 0.65 * g).toFixed(3)})`;
+    ctx.fillRect((c % gx) * s, ((c / gx) | 0) * s, s + 0.5, s + 0.5);
   }
 }
+const mix = (a, b, t) => [0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * t));
 
-// TODO (P): flooding simulation
-//  1. pick a random sender, mark reachedAt = 0
-//  2. each step: every phone reached in the previous step relays to everyone within range (TTL - 1)
-//     (use a grid of range-sized cells so 20,000 people stays fast)
-//  3. animate step by step; show "% reached" and a small reach-over-time chart
-//  4. organiser view: crowd-density heatmap from the same points
-document.getElementById('reset').onclick = newCrowd;
-document.getElementById('send').onclick = () => {
-  document.getElementById('status').textContent = 'TODO: flooding simulation';
-};
-newCrowd();
+function draw() {
+  ctx.drawImage(bgCache, 0, 0);
+  if (ui.heat.checked) drawHeatmap();
+  const r = Math.max(1.2, 1.1 * dpr);
+  // not reached
+  ctx.fillStyle = ui.heat.checked ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.42)";
+  for (let i = 0; i < N; i++) if (reachedAt[i] < 0) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
+  // reached
+  ctx.fillStyle = "rgba(0,255,0,0.75)";
+  for (let i = 0; i < N; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] >= 0.6) ctx.fillRect(px[i] * scale - r / 2, py[i] * scale - r / 2, r, r);
+  // the wave: links used in the last moments + bright fresh phones
+  ctx.strokeStyle = "rgba(0,255,0,0.55)"; ctx.lineWidth = dpr; ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const age = simT - reachedAt[i];
+    if (reachedAt[i] >= 0 && age < 0.6 && parent[i] >= 0) { ctx.moveTo(px[parent[i]] * scale, py[parent[i]] * scale); ctx.lineTo(px[i] * scale, py[i] * scale); }
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#00ff00";
+  for (let i = 0; i < N; i++) if (reachedAt[i] >= 0 && simT - reachedAt[i] < 0.6) ctx.fillRect(px[i] * scale - r, py[i] * scale - r, 2 * r, 2 * r);
+  // crew + sender rings
+  for (const j of crew) ring(j, C.cyan, 7, reachedAt[j] >= 0);
+  if (sender >= 0) ring(sender, C.green, 10, true);
+}
+function ring(i, color, rad, filled) {
+  const x = px[i] * scale, y = py[i] * scale;
+  ctx.lineWidth = 2.5 * dpr; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x, y, rad * dpr, 0, 7); ctx.stroke();
+  if (filled) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, rad * dpr * 0.45, 0, 7); ctx.fill(); }
+}
+
+function drawChart() {
+  const w = chart.width, h = chart.height, pad = 22 * dpr;
+  cctx.clearRect(0, 0, w, h);
+  cctx.strokeStyle = "rgba(255,255,255,0.12)"; cctx.lineWidth = 1;
+  cctx.font = `${10 * dpr}px system-ui, sans-serif`; cctx.fillStyle = "rgba(255,255,255,0.48)";
+  for (const f of [0, 0.5, 1]) {
+    const y = h - pad - f * (h - 2 * pad);
+    cctx.beginPath(); cctx.moveTo(pad + 10 * dpr, y); cctx.lineTo(w - 4, y); cctx.stroke();
+    cctx.fillText((f * 100) + "%", 0, y + 3 * dpr);
+  }
+  if (curve.length < 2) return;
+  const tMax = Math.max(5, curve[curve.length - 1][0]);
+  cctx.fillText(tMax.toFixed(tMax < 60 ? 1 : 0) + " s", w - 34 * dpr, h - 4 * dpr);
+  cctx.strokeStyle = C.green; cctx.lineWidth = 2 * dpr; cctx.beginPath();
+  curve.forEach(([t, f], k) => {
+    const x = pad + 10 * dpr + (t / tMax) * (w - pad - 14 * dpr), y = h - pad - f * (h - 2 * pad);
+    k ? cctx.lineTo(x, y) : cctx.moveTo(x, y);
+  });
+  cctx.stroke();
+}
+
+// ---------- Stats ----------
+function updateStats() {
+  $("sReached").textContent = fmt(reachedCount);
+  $("sPct").textContent = N ? (100 * reachedCount / N).toFixed(1) + "%" : "0%";
+  $("sHops").textContent = maxHop;
+  $("sTx").textContent = fmt(txCount);
+  $("clock").textContent = "t = " + (simT < 600 ? simT.toFixed(1) + " s" : (simT / 60).toFixed(1) + " min");
+  const active = sending && (frontier.length > 0 || ui.walk.checked);
+  $("statusText").textContent = sender < 0 ? "Ready" : active ? (frontier.length ? "Message spreading…" : "Carried by walking phones…") : "Done";
+  $("statusDot").style.background = active ? C.green : sender < 0 ? "rgba(255,255,255,.4)" : C.gold;
+  renderCrewTimes();
+}
+function renderCrew() {
+  $("crewList").innerHTML = crew.length ? crew.map((j, k) =>
+    `<div><b>${CREW_NAMES[k]}</b> <span id="crew${k}" class="wait">waiting…</span></div>`).join("")
+    : `<div class="wait">Press “Send a message”</div>`;
+}
+function renderCrewTimes() {
+  crew.forEach((j, k) => {
+    const el = $("crew" + k); if (!el) return;
+    if (reachedAt[j] >= 0) { el.className = "ok"; el.textContent = `✓ ${reachedAt[j].toFixed(1)} s · ${hop[j]} hops`; }
+    else { el.className = "wait"; el.textContent = "waiting…"; }
+  });
+}
+
+// ---------- Main loop ----------
+let lastReal = performance.now(), lastStatsReal = 0;
+function frame(now) {
+  const dtReal = Math.min(0.1, (now - lastReal) / 1000); lastReal = now;
+  const speed = +ui.speed.value, dt = dtReal * speed;
+  const walking = ui.walk.checked;
+  if (walking) {
+    walk(dt);
+    // links change as people move: rebuild every simulated second, at most ~4x per real second
+    if (simT - lastRebuildSim >= 1 && now - lastRebuildReal > 250) { topoDirty = true; }
+  }
+  if (sending || walking) simT += dt;
+  if (topoDirty && (now - lastRebuildReal > 250)) {
+    rebuildTopology(); lastRebuildReal = now; lastRebuildSim = simT;
+    if (sending && ui.store.checked) storeForward();
+  }
+  if (sending) {
+    while (simT >= nextHopT && frontier.length) { hopStep(); nextHopT += HOP_DELAY; }
+    if (!frontier.length) nextHopT = simT + HOP_DELAY;
+    const last = curve[curve.length - 1];
+    if (!last || simT - last[0] > 0.1 || last[1] !== reachedCount / N) curve.push([simT, reachedCount / N]);
+    if (curve.length > 4000) curve = curve.filter((_, k) => k % 2 === 0);
+  }
+  draw();
+  if (now - lastStatsReal > 100) { updateStats(); drawChart(); lastStatsReal = now; }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Wiring ----------
+for (const id of ["n", "range", "k", "ttl", "relay"]) ui[id].addEventListener("input", syncLabels);
+ui.n.addEventListener("change", newCrowd);
+ui.range.addEventListener("change", () => { topoDirty = true; });
+ui.k.addEventListener("change", () => { topoDirty = true; });
+ui.heat.addEventListener("change", () => { $("legend").style.display = ui.heat.checked ? "none" : ""; });
+$("send").addEventListener("click", sendMessage);
+$("newCrowd").addEventListener("click", newCrowd);
+$("reset").addEventListener("click", clearMessage);
+window.addEventListener("resize", resize);
+
+syncLabels(); resize(); newCrowd(); renderCrew(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>
