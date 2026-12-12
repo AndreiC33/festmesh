@@ -1,5 +1,6 @@
 package com.festmesh.ui.model
 
+import kotlinx.coroutines.flow.update
 import com.festmesh.map.Landmark
 import com.festmesh.map.LandmarkType
 import com.festmesh.model.PlaceCrowd
@@ -35,9 +36,9 @@ object Crowds {
         }
     }
 
-    private fun record(now: Map<String, PlaceCrowd>, at: Long) {
-        history.value = buildMap {
-            val old = history.value
+    // update {} (not value = ...): record() and backfill() run on different threads.
+    private fun record(now: Map<String, PlaceCrowd>, at: Long) = history.update { old ->
+        buildMap {
             for (id in old.keys + now.keys) {
                 val list = old[id].orEmpty().filter { it.at >= at - KEEP_S }
                 val people = now[id]?.phones ?: 0
@@ -45,6 +46,15 @@ object Crowds {
                 put(id, if (last != null && at - last.at < STEP_S) list.dropLast(1) + Sample(last.at, people) else list + Sample(at, people))
             }
         }.filterValues { list -> list.any { it.people > 0 } }
+    }
+
+    /** Adds older samples (the demo's last hour) in front of what's already recorded, atomically. */
+    fun backfill(older: Map<String, List<Sample>>) = history.update { cur ->
+        (cur.keys + older.keys).associateWith { id ->
+            val now = cur[id].orEmpty()
+            val firstNow = now.firstOrNull()?.at ?: Long.MAX_VALUE
+            older[id].orEmpty().filter { it.at < firstNow } + now
+        }
     }
 
     enum class Level(val label: String) { QUIET("Quiet"), LIVELY("Lively"), BUSY("Busy"), PACKED("Packed") }
