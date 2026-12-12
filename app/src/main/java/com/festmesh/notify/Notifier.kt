@@ -26,6 +26,7 @@ import com.festmesh.model.MeetPoint
 import com.festmesh.model.MeshEvent
 import com.festmesh.state.AppState
 import com.festmesh.ui.model.Alerts
+import com.festmesh.ui.model.Badges
 import com.festmesh.ui.model.Nav
 import com.festmesh.ui.model.cleanText
 import com.festmesh.ui.model.hopsLabel
@@ -91,7 +92,7 @@ object Notifier {
                 when (e) {
                     is MeshEvent.SosReceived -> { Alerts.addSos(e.fromName, e.position); showSos(e.fromName, e.position) }
                     is MeshEvent.MeetReceived -> showMeet(e.fromName, e.point)
-                    is MeshEvent.MessageReceived -> if (!Nav.chatVisible) showMessage(e.message)
+                    is MeshEvent.MessageReceived -> if (!Nav.chatVisible) { Badges.unreadChat.value++; showMessage(e.message) }
                     is MeshEvent.HereReceived -> showHere(e.friend)
                 }
             }

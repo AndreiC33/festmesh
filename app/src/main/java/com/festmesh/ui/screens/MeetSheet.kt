@@ -39,6 +39,7 @@ import com.festmesh.mesh.MeshApi
 import com.festmesh.state.AppState
 import com.festmesh.ui.components.DisplayTitle
 import com.festmesh.ui.components.PillButton
+import com.festmesh.ui.components.PlaceBadge
 import com.festmesh.ui.components.PillSize
 import com.festmesh.ui.components.PillVariant
 import com.festmesh.ui.components.SectionLabel
@@ -125,9 +126,7 @@ fun MeetSheet(onSent: (placeName: String) -> Unit, onDismiss: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(38.dp).background(s.place.color ?: Bp.Magenta, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(s.place.label ?: s.place.type.glyph, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
-                        }
+                        PlaceBadge(s.place, size = 38.dp)
                         Column(Modifier.weight(1f)) {
                             Text(MeetPlanner.displayName(venue!!, s.place), style = MaterialTheme.typography.titleMedium, color = Bp.Label, fontWeight = FontWeight.Bold)
                             Text(

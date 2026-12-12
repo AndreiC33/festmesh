@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.theme.FmIcons
 import android.content.Context
 import android.location.LocationManager
 import androidx.activity.compose.BackHandler
@@ -28,16 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -201,9 +192,9 @@ private fun WelcomeStep() {
             color = Bp.Label2,
         )
         Spacer(Modifier.height(4.dp))
-        FeatureRow(Icons.Filled.Place, "Your crew on the festival map")
-        FeatureRow(Icons.Filled.Send, "Chat and meet up, fully offline")
-        FeatureRow(Icons.Filled.Lock, "Encrypted. Only your crew can read it")
+        FeatureRow(FmIcons.Pin, "Your crew on the festival map")
+        FeatureRow(FmIcons.Chat, "Chat and meet up, fully offline")
+        FeatureRow(FmIcons.Lock, "Encrypted. Only your crew can read it")
     }
 }
 
@@ -300,14 +291,14 @@ private fun AccessStep(granted: Boolean) {
             style = MaterialTheme.typography.bodyLarge,
             color = Bp.Label2,
         )
-        AccessRow(Icons.Filled.Share, "Nearby devices", "Bluetooth and Wi-Fi find phones around you and pass messages along.")
-        AccessRow(Icons.Filled.LocationOn, "Location", "Puts you on the map. Android also needs it to scan for nearby phones.")
-        AccessRow(Icons.Filled.Notifications, "Notifications", "Know when your crew shares a spot or needs help.")
-        AccessRow(Icons.Filled.Search, "Camera", "Only to scan a crew QR code. We'll ask when you do.")
+        AccessRow(FmIcons.Mesh, "Nearby devices", "Bluetooth and Wi-Fi find phones around you and pass messages along.")
+        AccessRow(FmIcons.Locate, "Location", "Puts you on the map. Android also needs it to scan for nearby phones.")
+        AccessRow(FmIcons.Bell, "Notifications", "Know when your crew shares a spot or needs help.")
+        AccessRow(FmIcons.Scan, "Camera", "Only to scan a crew QR code. We'll ask when you do.")
 
         if (granted) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Bp.Green)
+                Icon(FmIcons.Check, contentDescription = null, tint = Bp.Green)
                 Text("Access granted", style = MaterialTheme.typography.titleSmall, color = Bp.Green)
             }
         }
@@ -321,7 +312,7 @@ private fun AccessStep(granted: Boolean) {
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = Bp.Label)
+                Icon(FmIcons.Sos, contentDescription = null, tint = Bp.Label)
                 Text(
                     "Location is switched off. Turn it on in quick settings, or nearby phones can't be found.",
                     style = MaterialTheme.typography.bodyMedium,

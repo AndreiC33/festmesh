@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown while the app starts: black screen with the pin in the middle (no white flash). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/fm_bg" />
+    <item android:drawable="@drawable/ic_launcher_foreground" android:gravity="center" android:width="144dp" android:height="144dp" />
+</layer-list>

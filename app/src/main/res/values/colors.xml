@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fm_bg">#FF050505</color>
+    <color name="fm_surface">#FF0C0D0C</color>
+    <color name="fm_green">#FF00FF00</color>
+</resources>

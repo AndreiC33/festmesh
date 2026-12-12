@@ -1,5 +1,6 @@
 package com.festmesh.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -110,9 +111,11 @@ fun <T> SegmentedPill(
     onSelect: (T) -> Unit,
     label: (T) -> String,
     modifier: Modifier = Modifier,
+    fill: Boolean = false, // true: stretch to the width, equal segments
 ) {
     Row(
         modifier
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .clip(BpShapes.Pill)
             .background(Bp.Surface2)
             .border(1.dp, Bp.Edge, BpShapes.Pill)
@@ -122,7 +125,7 @@ fun <T> SegmentedPill(
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier
+                (if (fill) Modifier.weight(1f) else Modifier)
                     .height(36.dp)
                     .clip(BpShapes.Pill)
                     .background(if (on) Bp.Green else Color.Transparent)

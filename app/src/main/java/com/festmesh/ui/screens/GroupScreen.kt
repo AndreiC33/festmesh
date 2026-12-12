@@ -1,5 +1,7 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.material3.HorizontalDivider
+import com.festmesh.ui.theme.FmIcons
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -27,10 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -148,7 +146,7 @@ fun GroupScreen() {
                 DisplayTitle((group?.name ?: "…").uppercase())
                 val n = friends.size + 1
                 Text(
-                    if (n == 1) "Just you so far. Add the friends you came with." else "$n people · see each other on the map, even with no signal",
+                    if (n == 1) "Just you so far. Add the friends you came with." else "$n people · works with no signal",
                     color = Bp.Label2, style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -161,22 +159,22 @@ fun GroupScreen() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton(
-                        if (showCode) "Hide code" else "Show my code",
+                        if (showCode) "Hide" else "My code",
                         onClick = { showCode = !showCode },
                         modifier = Modifier.weight(1f),
                         variant = if (showCode) PillVariant.QUIET else PillVariant.PRIMARY,
-                        icon = Icons.Filled.Share,
+                        icon = FmIcons.Qr,
                     )
                     PillButton(
-                        "Scan a code",
+                        "Scan",
                         onClick = { showCode = false; scanning = true },
                         modifier = Modifier.weight(1f),
                         variant = if (showCode) PillVariant.PRIMARY else PillVariant.QUIET,
-                        icon = Icons.Filled.Search,
+                        icon = FmIcons.Scan,
                     )
                 }
                 Text(
-                    "Your friend scans your code, or you scan theirs. Only show it to people you trust: anyone with the code sees where the crew is.",
+                    "Only show your code to people you trust: it lets them see the crew.",
                     color = Bp.Label3, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -189,29 +187,35 @@ fun GroupScreen() {
                     selected = sharing,
                     onSelect = { AppState.liveSharing.value = it; AppState.liveSharingUntil.value = null },
                     label = { when (it) { LiveSharing.ON -> "On"; LiveSharing.ONE_HOUR -> "1 hour"; LiveSharing.OFF -> "Off" } },
+                    fill = true,
                 )
                 Text(
                     when (sharing) {
-                        LiveSharing.ON -> "Your crew sees you move. \"I'm here\" pins work either way."
+                        LiveSharing.ON -> "Your crew sees you move."
                         LiveSharing.ONE_HOUR -> sharingUntil?.let { "Sharing until ${clock(it)}, then it switches off." } ?: "Sharing for the next hour."
-                        LiveSharing.OFF -> "Hidden. Your crew only sees spots you share with \"I'm here\"."
+                        LiveSharing.OFF -> "Hidden. Only \"I'm here\" pins are shared."
                     },
                     color = Bp.Label2, style = MaterialTheme.typography.bodySmall,
                 )
             }
 
-            // People
+            // People: one grouped list, like a contacts list.
             SectionLabel("In your crew")
-            me?.let { m ->
-                MemberRow(
-                    name = "${m.name} (you)", color = Color(m.colorArgb), fresh = Freshness.FRESH,
-                    detail = if (sharing == LiveSharing.OFF) "location hidden" else "sharing location",
-                )
+            Column(Modifier.fillMaxWidth().background(Bp.Surface2, BpShapes.Card).border(1.dp, Bp.Edge, BpShapes.Card)) {
+                me?.let { m ->
+                    MemberRow(
+                        name = "${m.name} (you)", color = Color(m.colorArgb), fresh = Freshness.FRESH,
+                        detail = if (sharing == LiveSharing.OFF) "Location hidden" else "Sharing location",
+                    )
+                }
+                friends.values.sortedByDescending { it.timestamp }.forEach { f ->
+                    HorizontalDivider(color = Bp.Edge, modifier = Modifier.padding(start = 70.dp))
+                    FriendRow(f, now)
+                }
             }
-            friends.values.sortedByDescending { it.timestamp }.forEach { f -> FriendRow(f, now) }
             if (friends.isEmpty()) {
                 Text(
-                    "Friends appear here as soon as their phone reaches yours, directly or through other festival-goers.",
+                    "Friends appear here when their phone reaches yours, directly or through other people.",
                     color = Bp.Label3, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -222,7 +226,7 @@ fun GroupScreen() {
                 onConfirmed = { val g = Crew.leave(); toast("You left. New crew: ${g.name}") },
             )
             Text(
-                "Leaving gives you a new code. The others can't see you any more, even with the old one.",
+                "Leaving gives you a new code; the old one stops working for you.",
                 color = Bp.Label3, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             )
@@ -379,20 +383,20 @@ private fun Scanner(onResult: (String) -> Unit, onClose: () -> Unit) {
             Modifier.align(Alignment.TopEnd).padding(16.dp).size(48.dp)
                 .background(Color.Black.copy(alpha = 0.6f), CircleShape).clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Close, contentDescription = "Close scanner", tint = Bp.Label) }
+        ) { Icon(FmIcons.Close, contentDescription = "Close scanner", tint = Bp.Label) }
     }
 }
 
 @Composable
 private fun FriendRow(f: Friend, now: Long) {
-    val parts = listOfNotNull("seen ${ageLabel(now, f.timestamp)}", hopsLabel(f.hops), f.battery?.let { "$it%" })
+    val parts = listOfNotNull("Seen ${ageLabel(now, f.timestamp)}", hopsLabel(f.hops), f.battery?.let { "$it%" })
     MemberRow(f.name, Color(f.colorArgb), freshness(now, f.timestamp), parts.joinToString(" · "), lowBattery = (f.battery ?: 100) <= 15)
 }
 
 @Composable
 private fun MemberRow(name: String, color: Color, fresh: Freshness, detail: String, lowBattery: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().background(Bp.Surface, BpShapes.Card).border(1.dp, Bp.Edge, BpShapes.Card).padding(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
