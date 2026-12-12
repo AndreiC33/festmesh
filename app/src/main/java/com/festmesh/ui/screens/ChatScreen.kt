@@ -130,7 +130,8 @@ fun ChatScreen() {
             .takeLast(SHOWN_MAX)
     }
     val list = rememberLazyListState()
-    LaunchedEffect(items.size) { if (items.isNotEmpty()) list.animateScrollToItem(items.lastIndex) }
+    // Keyed on the newest item, not the count: once the list is capped at SHOWN_MAX the count stops changing.
+    LaunchedEffect(items.lastOrNull()?.key) { if (items.isNotEmpty()) list.animateScrollToItem(items.lastIndex) }
 
     fun nameOf(id: Int): String = when (id) {
         myId -> "You"
