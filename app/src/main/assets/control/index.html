@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FestMesh Control</title>
+<!--
+  FestMesh control room. Served by a staff phone (person A's server) at http://<phone>:8080/.
+  Reads GET /state every 2 s with the X-Pair-Code header, and POST /sos/<msgId>/coming.
+  Spec: app/src/main/java/com/festmesh/model/Sos.kt.  Open with ?demo to try it without a phone.
+  Everything from the mesh (names) is untrusted: it only ever goes into textContent, never HTML.
+  venue.json and nibiru_map.webp are copies of the app's assets/ files (the server only serves this folder).
+-->
+<style>
+  :root {
+    --bg: #050505; --surface: #0c0d0c; --surface2: #161816; --surface3: #232523;
+    --edge: rgba(255,255,255,.08); --edge2: rgba(255,255,255,.14);
+    --label: #fff; --label2: rgba(255,255,255,.66); --label3: rgba(255,255,255,.48);
+    --green: #00ff00; --red: #ff453a; --gold: #ffc94d;
+    --display: "Anton", Impact, "Arial Narrow Bold", "Roboto Condensed", sans-serif;
+    --body: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--label); font: 15px/1.4 var(--body); }
+  button { font: inherit; cursor: pointer; }
+  .display { font-family: var(--display); text-transform: uppercase; letter-spacing: .02em; font-weight: 400; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--label3); }
+
+  /* Shell */
+  .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+  header { display: flex; align-items: center; gap: 24px; padding: 14px 22px; background: var(--surface); border-bottom: 1px solid var(--edge); }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 26px; }
+  .brand b { color: var(--green); font-weight: 400; }
+  .stats { display: flex; gap: 22px; margin-left: auto; align-items: center; }
+  .stat { display: flex; flex-direction: column; }
+  .stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .link { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--edge2); font-size: 13px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--label3); flex: none; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 0 0 rgba(0,255,0,.5); animation: ping 1.6s infinite; }
+  .dot.bad { background: var(--red); }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(0,255,0,.45); } 100% { box-shadow: 0 0 0 9px rgba(0,255,0,0); } }
+  .ghost { background: none; border: 1px solid var(--edge2); color: var(--label2); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
+  .ghost:hover { color: var(--label); border-color: var(--label3); }
+
+  main { display: grid; grid-template-columns: 400px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--edge); overflow-y: auto; padding: 20px 18px 40px; }
+  .section { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 4px 12px; }
+  .section h2 { margin: 0; font-size: 30px; }
+  .count { font-size: 30px; color: var(--red); font-family: var(--display); }
+  .count.zero { color: var(--label3); }
+
+  /* SOS cards */
+  .card { position: relative; display: flex; border-radius: 18px; overflow: hidden; margin-bottom: 12px; background: rgba(255,69,58,.07); border: 1px solid rgba(255,69,58,.55); cursor: pointer; transition: transform .15s, border-color .15s; }
+  .card:hover { transform: translateY(-1px); }
+  .card.sel { border-color: var(--red); box-shadow: 0 0 0 2px rgba(255,69,58,.35); }
+  .card.done { background: var(--surface); border-color: var(--edge); }
+  .card.done.sel { border-color: var(--green); box-shadow: 0 0 0 2px rgba(0,255,0,.25); }
+  .card.new { animation: flash 1s ease-out 3; }
+  @keyframes flash { 0% { background: rgba(255,69,58,.45); } 100% { background: rgba(255,69,58,.07); } }
+  .stripe { width: 5px; background: var(--red); flex: none; }
+  .card.done .stripe { background: var(--label3); }
+  .body { flex: 1; padding: 14px 16px; min-width: 0; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .name { font-size: 19px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: rgba(255,69,58,.16); color: var(--red); white-space: nowrap; }
+  .tag.ok { background: rgba(0,255,0,.12); color: var(--green); }
+  .where { margin-top: 6px; font-size: 14px; }
+  .facts { margin-top: 4px; font-size: 13px; color: var(--label3); }
+  .age { font-variant-numeric: tabular-nums; }
+  .act { margin-top: 12px; display: flex; gap: 8px; }
+  .btn { border: 0; border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .btn.red { background: var(--red); color: #000; }
+  .btn.red:disabled { opacity: .5; cursor: default; }
+  .empty { text-align: center; color: var(--label3); padding: 40px 20px; border: 1px dashed var(--edge2); border-radius: 18px; }
+  .empty .big { font-size: 28px; color: var(--label2); margin-bottom: 6px; }
+
+  /* Map */
+  .mapwrap { position: relative; min-width: 0; min-height: 0; background: #0a0b0a; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  canvas.drag { cursor: grabbing; }
+  .legend { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 14px; padding: 10px 14px; border-radius: 999px; background: rgba(12,13,12,.9); border: 1px solid var(--edge2); font-size: 12px; font-weight: 600; color: var(--label2); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .zoom { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; border-radius: 24px; overflow: hidden; background: rgba(12,13,12,.92); border: 1px solid var(--edge2); }
+  .zoom button { width: 44px; height: 44px; background: none; border: 0; color: var(--label); font-size: 20px; }
+  .zoom button + button { border-top: 1px solid var(--edge2); }
+
+  /* Banner + pairing */
+  .banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; background: var(--red); color: #000; font-weight: 800; font-size: 13px; display: none; }
+  .banner.show { display: block; }
+  .pair { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 30%, #0f1a0f, var(--bg) 60%); z-index: 10; }
+  .pair.hide { display: none; }
+  .pairbox { width: 420px; max-width: calc(100% - 32px); padding: 32px; border-radius: 24px; background: var(--surface); border: 1px solid var(--edge2); text-align: center; }
+  .pairbox h1 { font-size: 44px; margin: 6px 0 8px; }
+  .pairbox p { color: var(--label2); margin: 0 0 22px; }
+  .code { width: 100%; font: 400 44px/1 var(--display); letter-spacing: .3em; text-align: center; padding: 14px 0 14px .3em; border-radius: 16px; background: var(--bg); color: var(--green); border: 1px solid var(--edge2); outline: none; }
+  .code:focus { border-color: var(--green); }
+  .go { width: 100%; margin-top: 14px; padding: 16px; border: 0; border-radius: 999px; background: var(--green); color: #000; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .err { color: var(--red); min-height: 20px; margin-top: 12px; font-size: 14px; }
+  .hint { margin-top: 18px; font-size: 12px; color: var(--label3); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+    aside { border-right: 0; border-top: 1px solid var(--edge); order: 2; }
+    .stats .stat:nth-child(n+3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand display"><span>FestMesh</span><b>Control</b></div>
+    <div class="link"><span id="linkDot" class="dot"></span><span id="linkText">Not connected</span></div>
+    <div class="stats">
+      <div class="stat"><span class="label">Staff phone</span><span class="v" id="sName">–</span></div>
+      <div class="stat"><span class="label">Phones in range</span><span class="v" id="sNb">–</span></div>
+      <div class="stat"><span class="label">Sent · relayed · dropped</span><span class="v" id="sMesh">–</span></div>
+      <button class="ghost" id="lock" title="Forget the code on this browser">Lock</button>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <div class="section"><h2 class="display">Open calls</h2><span class="count zero" id="openCount">0</span></div>
+      <div id="open"></div>
+      <div class="section" id="doneHead" style="margin-top:22px"><h2 class="display" style="font-size:22px;color:var(--label2)">Help on the way</h2><span class="count zero" id="doneCount" style="font-size:22px">0</span></div>
+      <div id="done"></div>
+    </aside>
+    <div class="mapwrap">
+      <canvas id="map"></canvas>
+      <div class="banner" id="banner"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--red)"></i>Needs help</span>
+        <span><i class="dot" style="background:var(--green)"></i>Help on the way</span>
+        <span><i class="dot" style="background:#fff;border:2px solid var(--green)"></i>Staff phone</span>
+      </div>
+      <div class="zoom"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button></div>
+    </div>
+  </main>
+</div>
+
+<div class="pair" id="pair">
+  <form class="pairbox" id="pairForm" autocomplete="off">
+    <div class="label">FestMesh control room</div>
+    <h1 class="display">Enter code</h1>
+    <p>The 6-digit code on the staff phone, under <b>Staff → Control room</b>.</p>
+    <input class="code" id="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required>
+    <button class="go" type="submit">Connect</button>
+    <div class="err" id="pairErr"></div>
+    <div class="hint">The laptop must be on the staff phone's Wi-Fi or hotspot.</div>
+  </form>
+</div>
+
+<script>
+"use strict";
+const DEMO = new URLSearchParams(location.search).has("demo");
+const POLL_MS = 2000;
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- small DOM helper (text only)
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = String(text);
+  return e;
+}
+const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").trim().slice(0, max) || "Someone";
+
+// ---------------------------------------------------------------- venue + projection
+let venue = null, img = null, proj = null, mPerPx = 1;
+function affine(refs) {
+  // Solve x = a*lon + b*lat + c (and the same for y) from 3 reference points; plus its inverse.
+  const [p, q, r] = refs;
+  const det = (p.lon - r.lon) * (q.lat - r.lat) - (q.lon - r.lon) * (p.lat - r.lat);
+  const solve = (k) => {
+    const a = ((p[k] - r[k]) * (q.lat - r.lat) - (q[k] - r[k]) * (p.lat - r.lat)) / det;
+    const b = ((p.lon - r.lon) * (q[k] - r[k]) - (q.lon - r.lon) * (p[k] - r[k])) / det;
+    return { a, b, c: r[k] - a * r.lon - b * r.lat };
+  };
+  const X = solve("x"), Y = solve("y");
+  return (lat, lon) => ({ x: X.a * lon + X.b * lat + X.c, y: Y.a * lon + Y.b * lat + Y.c });
+}
+function metres(a, b) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const distLabel = (m) => m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(1)} km`;
+
+function landmarkPos(l) {
+  if (l.lat != null) return { lat: l.lat, lon: l.lon };
+  // x/y on the image (0-1): invert the projection numerically from the refs (they're axis-aligned here)
+  const r = venue.map.refs, W = venue.map.width, H = venue.map.height;
+  const lon0 = r[0].lon, lon1 = r[1].lon, lat0 = r[0].lat, lat2 = r[2].lat;
+  return { lat: lat0 + (lat2 - lat0) * (l.y * H) / (r[2].y - r[0].y), lon: lon0 + (lon1 - lon0) * (l.x * W) / (r[1].x - r[0].x) };
+}
+function nearest(pos) {
+  if (!venue) return null;
+  let best = null;
+  for (const l of venue.landmarks) {
+    const d = metres(pos, l._pos);
+    if (!best || d < best.d) best = { name: l.name, d };
+  }
+  return best;
+}
+async function loadVenue() {
+  try {
+    venue = await (await fetch("venue.json", { cache: "force-cache" })).json();
+    proj = affine(venue.map.refs);
+    const r = venue.map.refs;
+    mPerPx = metres(r[0], r[1]) / Math.abs(r[1].x - r[0].x);
+    venue.landmarks.forEach((l) => (l._pos = landmarkPos(l)));
+    img = new Image();
+    img.onload = () => { fit(); draw(); };
+    img.src = venue.map.image;
+  } catch (e) { console.warn("venue", e); }
+}
+
+// ---------------------------------------------------------------- state + polling
+let code = sessionStorage.getItem("fm-code") || "";
+let state = null, lastOk = 0, selected = null;
+const seen = new Set(), fresh = new Set(), pending = new Set();
+
+async function poll() {
+  if (!code && !DEMO) return;
+  try {
+    const s = DEMO ? demoState() : await getState();
+    if (!s) return;
+    state = s; lastOk = Date.now();
+    for (const a of s.sos) {
+      if (!seen.has(a.msgId)) {
+        seen.add(a.msgId);
+        if (a.status !== "COMING" && seenOnce) { fresh.add(a.msgId); alarm(); setTimeout(() => fresh.delete(a.msgId), 3200); }
+      }
+    }
+    seenOnce = true;
+    render();
+  } catch (e) {
+    console.warn("poll", e);
+  }
+  link();
+}
+let seenOnce = false;
+
+async function getState() {
+  const r = await fetch("/state", { headers: { "X-Pair-Code": code }, cache: "no-store" });
+  if (r.status === 401) { lockOut("Wrong code. Check the staff phone."); return null; }
+  if (r.status === 429) { lockOut("Too many wrong codes. Wait a minute, then try again."); return null; }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function coming(id) {
+  if (!/^-?\d{1,20}$/.test(id)) return; // msgIds are signed 64-bit numbers, sent as strings
+  pending.add(id); render();
+  try {
+    if (DEMO) { demoComing(id); }
+    else {
+      const r = await fetch(`/sos/${id}/coming`, { method: "POST", headers: { "X-Pair-Code": code } });
+      if (r.status === 401 || r.status === 429) { lockOut(r.status === 401 ? "Wrong code. Check the staff phone." : "Too many wrong codes. Wait a minute, then try again."); return; }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+    }
+    const a = state?.sos.find((x) => x.msgId === id);
+    if (a) a.status = "COMING";
+  } catch (e) {
+    banner("Couldn't reach the staff phone. Try again.");
+  } finally {
+    pending.delete(id); render();
+  }
+}
+
+function link() {
+  const ago = (Date.now() - lastOk) / 1000;
+  const ok = lastOk && ago < 6;
+  $("linkDot").className = "dot " + (ok ? "ok" : lastOk ? "bad" : "");
+  $("linkText").textContent = DEMO ? "Demo data" : ok ? "Live" : lastOk ? `Lost link · ${Math.round(ago)} s` : "Connecting…";
+  if (!DEMO && lastOk && ago >= 6) banner("Lost the link to the staff phone. Is the laptop still on its Wi-Fi?");
+  else if (ok) hideBanner();
+}
+
+// ---------------------------------------------------------------- list
+function render() {
+  if (!state) return;
+  const now = state.now;
+  $("sName").textContent = clean(state.staff?.name, 24);
+  $("sNb").textContent = state.staff?.neighbours ?? "–";
+  const m = state.mesh || {};
+  $("sMesh").textContent = `${m.sent ?? 0} · ${m.relayed ?? 0} · ${m.dropped ?? 0}`;
+
+  const list = [...state.sos].sort((a, b) => b.timestamp - a.timestamp);
+  const open = list.filter((a) => a.status !== "COMING"), done = list.filter((a) => a.status === "COMING");
+  $("openCount").textContent = open.length;
+  $("openCount").className = "count" + (open.length ? "" : " zero");
+  $("doneCount").textContent = done.length;
+  $("doneHead").style.display = done.length ? "" : "none";
+  document.title = open.length ? `(${open.length}) SOS · FestMesh Control` : "FestMesh Control";
+
+  const box = $("open");
+  box.replaceChildren(...(open.length ? open.map((a) => card(a, now)) : [emptyCard()]));
+  $("done").replaceChildren(...done.map((a) => card(a, now)));
+  draw();
+}
+
+function emptyCard() {
+  const e = el("div", "empty");
+  e.append(el("div", "big display", "All clear"), el("div", "", "SOS calls from anyone at the festival appear here."));
+  return e;
+}
+
+function card(a, now) {
+  const done = a.status === "COMING";
+  const c = el("div", "card" + (done ? " done" : "") + (selected === a.msgId ? " sel" : "") + (fresh.has(a.msgId) ? " new" : ""));
+  c.append(el("div", "stripe"));
+  const b = el("div", "body");
+  const top = el("div", "row");
+  top.append(el("div", "name", clean(a.fromName, 20)), el("span", "tag" + (done ? " ok" : ""), done ? "On the way" : "Needs help"));
+  b.append(top);
+
+  const pos = { lat: a.lat, lon: a.lon };
+  const near = nearest(pos);
+  const staffPos = state.staff?.lat != null ? { lat: state.staff.lat, lon: state.staff.lon } : null;
+  const where = [near && `${distLabel(near.d)} from ${near.name}`, staffPos && `${distLabel(metres(staffPos, pos))} from staff phone`].filter(Boolean).join(" · ");
+  if (where) b.append(el("div", "where", where));
+
+  const age = Math.max(0, now - a.timestamp);
+  const facts = [
+    age < 60 ? "just now" : age < 3600 ? `${Math.floor(age / 60)} min ago` : `${Math.floor(age / 3600)} h ago`,
+    a.hops <= 1 ? "direct" : `${a.hops} hops`,
+    a.accuracyM != null && `±${a.accuracyM} m`,
+    a.battery != null && `${a.battery}% battery`,
+  ].filter(Boolean).join(" · ");
+  b.append(el("div", "facts age", facts));
+
+  if (!done) {
+    const act = el("div", "act");
+    const btn = el("button", "btn red", pending.has(a.msgId) ? "Sending…" : "Send help");
+    btn.title = "Tells the person that help is coming (same as \"On my way\" on the staff phone)";
+    btn.disabled = pending.has(a.msgId);
+    btn.onclick = (ev) => { ev.stopPropagation(); coming(a.msgId); };
+    act.append(btn);
+    b.append(act);
+  }
+  c.append(b);
+  c.onclick = () => { selected = a.msgId; focusOn(pos); render(); };
+  return c;
+}
+
+// ---------------------------------------------------------------- alarm + banner
+let audio = null;
+function alarm() {
+  try {
+    audio = audio || new AudioContext();
+    const t = audio.currentTime;
+    [0, 0.28, 0.56].forEach((d) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "square"; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.15, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2);
+      o.connect(g).connect(audio.destination); o.start(t + d); o.stop(t + d + 0.22);
+    });
+  } catch (_) {}
+}
+function banner(t) { $("banner").textContent = t; $("banner").classList.add("show"); }
+function hideBanner() { $("banner").classList.remove("show"); }
+
+// ---------------------------------------------------------------- map canvas (pan / zoom / focus)
+const cv = $("map"), ctx = cv.getContext("2d");
+let view = { x: 0, y: 0, s: 1 }, target = null, fitScale = 1;
+
+function size() {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  return r;
+}
+function fit() {
+  if (!venue) return;
+  const r = cv.getBoundingClientRect(), W = venue.map.width, H = venue.map.height;
+  fitScale = Math.min(r.width / W, r.height / H);
+  view = { s: fitScale, x: (r.width - W * fitScale) / 2, y: (r.height - H * fitScale) / 2 };
+}
+function focusOn(pos) {
+  if (!proj) return;
+  const p = proj(pos.lat, pos.lon), r = cv.getBoundingClientRect();
+  const s = Math.max(view.s, fitScale * 2.2);
+  target = { s, x: r.width / 2 - p.x * s, y: r.height / 2 - p.y * s };
+  anim();
+}
+function anim() {
+  if (!target) return;
+  const k = 0.18;
+  view.x += (target.x - view.x) * k; view.y += (target.y - view.y) * k; view.s += (target.s - view.s) * k;
+  if (Math.abs(target.x - view.x) < 0.5 && Math.abs(target.s - view.s) < 0.001) { view = target; target = null; }
+  draw();
+  if (target) requestAnimationFrame(anim);
+}
+function zoomAt(f, cx, cy) {
+  const s = Math.min(Math.max(view.s * f, fitScale * 0.8), fitScale * 8);
+  view.x = cx - (cx - view.x) * (s / view.s); view.y = cy - (cy - view.y) * (s / view.s); view.s = s;
+  target = null; draw();
+}
+
+function draw() {
+  const r = size();
+  ctx.fillStyle = "#0a0b0a"; ctx.fillRect(0, 0, r.width, r.height);
+  if (!venue || !img?.complete) return;
+  const m = venue.map, c = m.crop || { x: 0, y: 0, w: m.width, h: m.height };
+  ctx.save();
+  ctx.translate(view.x, view.y); ctx.scale(view.s, view.s);
+  ctx.drawImage(img, c.x, c.y, c.w, c.h, 0, 0, m.width, m.height);
+  ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(0, 0, m.width, m.height); // dim so pins pop
+  ctx.restore();
+  if (!state) return;
+
+  const P = (lat, lon) => { const p = proj(lat, lon); return { x: view.x + p.x * view.s, y: view.y + p.y * view.s }; };
+  const t = performance.now() / 1000;
+
+  if (state.staff?.lat != null) {
+    const p = P(state.staff.lat, state.staff.lon);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = "#00ff00"; ctx.stroke();
+    tag(p.x, p.y + 16, "Staff phone", "#00ff00");
+  }
+
+  const list = [...state.sos].sort((a, b) => (a.status === "COMING") - (b.status === "COMING"));
+  for (const a of list.reverse()) {
+    const p = P(a.lat, a.lon), done = a.status === "COMING", col = done ? "#00ff00" : "#ff453a";
+    if (a.accuracyM) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(a.accuracyM / mPerPx * view.s, 6), 0, 7);
+      ctx.fillStyle = done ? "rgba(0,255,0,.10)" : "rgba(255,69,58,.14)"; ctx.fill();
+    }
+    if (!done) { // pulse
+      const k = (t % 1.4) / 1.4;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 22, 14 + k * 26, 0, 7);
+      ctx.strokeStyle = `rgba(255,69,58,${0.7 * (1 - k)})`; ctx.lineWidth = 3; ctx.stroke();
+    }
+    pin(p.x, p.y, col, selected === a.msgId ? 1.25 : 1);
+    tag(p.x, p.y + 12, clean(a.fromName, 20), col);
+  }
+}
+// Same pin as the app: black edge, coloured ring, black body, coloured dot.
+function pin(x, y, col, k) {
+  const r = 15 * k, cy = y - r * 1.55;
+  const shape = (rr) => {
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - rr * 0.35, cy + rr * 0.95, x - rr, cy + rr * 0.55, x - rr, cy);
+    ctx.arc(x, cy, rr, Math.PI, 0);
+    ctx.bezierCurveTo(x + rr, cy + rr * 0.55, x + rr * 0.35, cy + rr * 0.95, x, y);
+  };
+  shape(r + 2); ctx.fillStyle = "#000"; ctx.fill();
+  shape(r); ctx.fillStyle = col; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, cy, r - 4, 0, 7); ctx.fillStyle = "#000"; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, cy, r * 0.38, 0, 7); ctx.fillStyle = col; ctx.fill();
+}
+function tag(x, y, text, col) {
+  ctx.font = "700 12px " + getComputedStyle(document.body).fontFamily;
+  const w = ctx.measureText(text).width + 16;
+  ctx.fillStyle = "rgba(5,5,5,.88)"; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, 22, 11); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, x, y + 11.5);
+}
+
+let drag = null;
+cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; cv.classList.add("drag"); cv.setPointerCapture(e.pointerId); target = null; });
+cv.addEventListener("pointermove", (e) => { if (!drag) return; view.x = drag.vx + e.clientX - drag.x; view.y = drag.vy + e.clientY - drag.y; draw(); });
+cv.addEventListener("pointerup", () => { drag = null; cv.classList.remove("drag"); });
+cv.addEventListener("wheel", (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$("zin").onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(1.4, r.width / 2, r.height / 2); };
+$("zout").onclick = () => { const r = cv.getBoundingClientRect(); zoomAt(1 / 1.4, r.width / 2, r.height / 2); };
+addEventListener("resize", () => { fit(); draw(); });
+(function loop() { if (state?.sos.some((a) => a.status !== "COMING")) draw(); setTimeout(() => requestAnimationFrame(loop), 50); })();
+
+// ---------------------------------------------------------------- pairing
+function lockOut(msg) {
+  code = ""; sessionStorage.removeItem("fm-code");
+  $("pair").classList.remove("hide"); $("pairErr").textContent = msg || ""; $("code").value = ""; $("code").focus();
+}
+$("pairForm").onsubmit = (e) => {
+  e.preventDefault();
+  const v = $("code").value.replace(/\D/g, "");
+  if (v.length !== 6) { $("pairErr").textContent = "The code has 6 digits."; return; }
+  code = v; sessionStorage.setItem("fm-code", v);
+  try { audio = audio || new AudioContext(); audio.resume(); } catch (_) {} // unlock sound with this click
+  $("pair").classList.add("hide"); $("pairErr").textContent = "";
+  poll();
+};
+$("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); };
+$("lock").onclick = () => lockOut("");
+
+// ---------------------------------------------------------------- demo data (?demo)
+let demo = null;
+function demoState() {
+  const now = Math.floor(Date.now() / 1000);
+  if (!demo) {
+    demo = { start: now, sos: [
+      { msgId: "-4611686018427387905", fromName: "Maria", lat: 43.9474, lon: 28.6352, accuracyM: 12, battery: 23, timestamp: now - 140, hops: 4, status: "DELIVERED" },
+      { msgId: "9000000003", fromName: "Andrei P.", lat: 43.9490, lon: 28.6334, accuracyM: 8, battery: 70, timestamp: now - 900, hops: 2, status: "COMING" },
+    ] };
+  }
+  if (now - demo.start > 8 && !demo.sos.some((a) => a.msgId === "9000000002"))
+    demo.sos.push({ msgId: "9000000002", fromName: "Tudor", lat: 43.9500, lon: 28.6395, accuracyM: 30, battery: 61, timestamp: now - 5, hops: 3, status: "DELIVERED" });
+  return { now, staff: { name: "Gate B · Demo", lat: 43.9482, lon: 28.6372, neighbours: 3 },
+           mesh: { sent: 12 + (now - demo.start), relayed: 40 + 3 * (now - demo.start), dropped: 2 }, sos: demo.sos.map((a) => ({ ...a })) };
+}
+function demoComing(id) { const a = demo.sos.find((x) => x.msgId === id); if (a) a.status = "COMING"; }
+
+// ---------------------------------------------------------------- start
+loadVenue();
+if (DEMO) $("pair").classList.add("hide");
+else if (code) $("pair").classList.add("hide");
+else $("code").focus();
+poll();
+setInterval(poll, POLL_MS);
+setInterval(link, 1000);
+</script>
+</body>
+</html>

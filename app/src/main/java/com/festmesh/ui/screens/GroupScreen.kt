@@ -1,5 +1,8 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.festmesh.mesh.MeshApi
 import androidx.compose.material3.HorizontalDivider
 import com.festmesh.ui.theme.FmIcons
 import android.Manifest
@@ -120,12 +123,20 @@ fun GroupScreen() {
     var showCode by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var pendingJoin by remember { mutableStateOf<Group?>(null) }
+    var pendingStaff by remember { mutableStateOf<String?>(null) } // scanned staff QR, waiting for "yes"
+    val staffMode by AppState.staffMode.collectAsStateWithLifecycle()
 
     // A solo crew exists from the start, so "show my code" always works.
     LaunchedEffect(me) { if (me != null) Crew.ensure() }
 
     fun onScanned(text: String) {
         scanning = false
+        // The same scanner reads the festival staff QR (festmesh://staff?k=...). Never switch
+        // silently: being a staff phone means receiving everyone's SOS, so ask first.
+        if (text.startsWith("festmesh://staff")) {
+            if (staffMode) toast("This phone is already a staff phone") else pendingStaff = text
+            return
+        }
         val g = Crew.parse(text)
         when {
             g == null -> toast("That's not a FestMesh crew code")
@@ -230,6 +241,18 @@ fun GroupScreen() {
                 color = Bp.Label3, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             )
+
+            // Festival staff: same scanner, staff QR from the control room.
+            if (!staffMode) Row(
+                Modifier.fillMaxWidth().clip(BpShapes.Card).clickable(role = Role.Button) { showCode = false; scanning = true }
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(FmIcons.Shield, contentDescription = null, tint = Bp.Label3, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Festival staff? Scan your staff code", color = Bp.Label3, style = MaterialTheme.typography.labelMedium)
+            }
         }
 
         if (scanning) Scanner(onResult = ::onScanned, onClose = { scanning = false })
@@ -256,6 +279,30 @@ fun GroupScreen() {
             },
             dismissButton = {
                 TextButton(onClick = { pendingJoin = null }) { Text("CANCEL", color = Bp.Label2) }
+            },
+        )
+    }
+
+    pendingStaff?.let { qr ->
+        AlertDialog(
+            onDismissRequest = { pendingStaff = null },
+            containerColor = Bp.Surface2,
+            title = { Text("Use as a staff phone?", color = Bp.Label, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This phone will receive SOS calls from everyone at the festival and open a control-room link on its Wi-Fi. " +
+                        "Your crew stays the same.",
+                    color = Bp.Label2,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingStaff = null
+                    if (!MeshApi.joinStaff(qr)) toast("That staff code isn't valid")
+                }) { Text("YES", color = Bp.Green, fontWeight = FontWeight.ExtraBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStaff = null }) { Text("CANCEL", color = Bp.Label2) }
             },
         )
     }

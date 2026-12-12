@@ -1,5 +1,11 @@
 package com.festmesh.notify
 
+import com.festmesh.map.distanceMeters
+import com.festmesh.map.distanceLabel
+import com.festmesh.map.Venue
+import com.festmesh.model.MySos
+import com.festmesh.model.SosStatus
+import com.festmesh.model.SosAlert
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -48,7 +54,7 @@ import kotlinx.coroutines.launch
  * Everything shown is cleaned first: names and texts come from other phones.
  */
 object Notifier {
-    const val EXTRA_OPEN = "festmesh.open"     // "chat" | "map"
+    const val EXTRA_OPEN = "festmesh.open"     // "chat" | "map" | "staff"
     const val EXTRA_LAT = "festmesh.lat"
     const val EXTRA_LON = "festmesh.lon"
     const val EXTRA_TITLE = "festmesh.title"
@@ -59,6 +65,7 @@ object Notifier {
     private const val CH_MEET = "meet"
     private const val CH_MSG = "messages"
     private const val CH_HERE = "here"
+    private const val CH_STAFF = "staff_sos"
 
     private const val ID_CHAT = 100
     private const val ACTION_COMING = "com.festmesh.action.MEET_COMING"
@@ -97,6 +104,26 @@ object Notifier {
                 }
             }
         }
+
+        // Staff phone: one alarm per new SOS call (sosAlerts is a list, so remember what we've shown).
+        scope.launch {
+            val shown = HashSet<Long>()
+            AppState.sosAlerts.collect { list ->
+                if (!AppState.staffMode.value) { shown.clear(); return@collect }
+                list.filter { it.status != SosStatus.COMING && shown.add(it.msgId) }.forEach(::showStaffSos)
+            }
+        }
+
+        // Sender: tell me when staff got my SOS and when someone is on the way (phone may be in a pocket).
+        scope.launch {
+            var last: Pair<Long, SosStatus>? = null
+            AppState.mySos.collect { s ->
+                if (s == null) return@collect
+                val now = s.msgId to s.status
+                if (now != last && s.status != SosStatus.SENT) showMySos(s)
+                last = now
+            }
+        }
     }
 
     /** Called when the chat comes on screen. */
@@ -119,6 +146,41 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVibrate(longArrayOf(0, 600, 200, 600, 200, 600))
             .setContentIntent(openMap(ctx, MapSpot(at, "SOS · $name", "Needs help", MapSpot.Kind.SOS), idFor("sos:$name")))
+            .setAutoCancel(true))
+    }
+
+    private fun showStaffSos(a: SosAlert) {
+        val ctx = app ?: return
+        val name = clean(a.fromName, 20).ifBlank { "Someone" }
+        val venue = runCatching { Venue.cached(ctx) }.getOrNull()
+        val near = venue?.landmarks?.minByOrNull { distanceMeters(a.position, it.position) }
+            ?.let { "${distanceLabel(distanceMeters(a.position, it.position))} from ${it.name}" }
+        val id = idFor("staffsos:${a.msgId}")
+        notify(ctx, id, NotificationCompat.Builder(ctx, CH_STAFF)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(Color.parseColor("#FF453A"))
+            .setContentTitle("SOS · $name needs help")
+            .setContentText(listOfNotNull(near, hopsLabel(a.hops)).joinToString(" · "))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVibrate(longArrayOf(0, 600, 200, 600, 200, 600))
+            .setContentIntent(PendingIntent.getActivity(ctx, id, launch(ctx).putExtra(EXTRA_OPEN, "staff"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true))
+    }
+
+    private fun showMySos(s: MySos) {
+        val ctx = app ?: return
+        val (title, text) = when (s.status) {
+            SosStatus.COMING -> "Help is on the way" to "Festival staff are coming to you. Stay where you are if you can."
+            else -> "Staff received your SOS" to "Festival staff have your location."
+        }
+        notify(ctx, idFor("mysos:${s.msgId}"), NotificationCompat.Builder(ctx, CH_SOS)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(Color.parseColor("#FF453A"))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openMap(ctx, MapSpot(s.position, "Your SOS", title, MapSpot.Kind.SOS), idFor("mysos:${s.msgId}")))
             .setAutoCancel(true))
     }
 
@@ -186,6 +248,13 @@ object Notifier {
         nm.createNotificationChannels(listOf(
             NotificationChannel(CH_SOS, "SOS from your crew", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Someone in your crew needs help"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 600, 200, 600, 200, 600)
+                lightColor = Color.RED
+                enableLights(true)
+            },
+            NotificationChannel(CH_STAFF, "SOS calls (staff phones)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Someone at the festival needs help. Only on staff phones."
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 600, 200, 600, 200, 600)
                 lightColor = Color.RED

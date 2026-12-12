@@ -1,0 +1,1844 @@
+{
+ "_comment": "Official Nibiru 2026 map. Each landmark: x/y = centre as a fraction (0-1) of the CROPPED image; r = printed bubble radius as a fraction of the image width (the app redraws these bubbles as sharp vectors on top); printed=true = a small printed icon we only make tappable. Positions were detected from the image pixels, labels read from the legend. GPS refs are a PLACEHOLDER frame until 3 real points are measured. style.mode: original | night | night-keep-markers.",
+ "name": "Nibiru 2026",
+ "map": {
+  "image": "nibiru_map.webp",
+  "crop": {
+   "x": 1480,
+   "y": 385,
+   "w": 2360,
+   "h": 1520
+  },
+  "width": 2360,
+  "height": 1520,
+  "drawLandmarks": true,
+  "colors": {
+   "purple": "#86107E",
+   "pink": "#E8008A"
+  },
+  "style": {
+   "mode": "original"
+  },
+  "refs": [
+   {
+    "lat": 43.950712,
+    "lon": 28.63249,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "lat": 43.950712,
+    "lon": 28.641507,
+    "x": 2360,
+    "y": 0
+   },
+   {
+    "lat": 43.946535,
+    "lon": 28.63249,
+    "x": 0,
+    "y": 1520
+   }
+  ]
+ },
+ "landmarks": [
+  {
+   "name": "Nibiru Central Stage",
+   "type": "stage",
+   "label": "B",
+   "x": 0.7322,
+   "y": 0.19605,
+   "r": 0.01483,
+   "color": "purple",
+   "id": "loc-B"
+  },
+  {
+   "name": "Roller rink by Energy Games",
+   "type": "sport",
+   "label": "Q",
+   "x": 0.11271,
+   "y": 0.41382,
+   "r": 0.01483,
+   "color": "purple",
+   "id": "loc-Q"
+  },
+  {
+   "name": "The Bus",
+   "type": "music",
+   "label": "T",
+   "x": 0.26229,
+   "y": 0.41118,
+   "r": 0.01483,
+   "color": "purple",
+   "id": "loc-T"
+  },
+  {
+   "name": "Nibiru Arena",
+   "type": "stage",
+   "label": "A",
+   "x": 0.4678,
+   "y": 0.81447,
+   "r": 0.01483,
+   "color": "purple",
+   "id": "loc-A"
+  },
+  {
+   "name": "Parc de distracții",
+   "type": "experience",
+   "label": "F",
+   "x": 0.25,
+   "y": 0.10855,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-F"
+  },
+  {
+   "name": "Berăria Nibiru by Ursus",
+   "type": "bar",
+   "label": "C",
+   "x": 0.12373,
+   "y": 0.22697,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-C"
+  },
+  {
+   "name": "Nibiru Space Theatre",
+   "type": "experience",
+   "label": "I",
+   "x": 0.58898,
+   "y": 0.45461,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-I"
+  },
+  {
+   "name": "Expo Reptile",
+   "type": "experience",
+   "label": "L",
+   "x": 0.21059,
+   "y": 0.47039,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-L"
+  },
+  {
+   "name": "Piațeta Nibiru",
+   "type": "music",
+   "label": "V",
+   "x": 0.56017,
+   "y": 0.48882,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-V"
+  },
+  {
+   "name": "Tiroliana Lidl",
+   "type": "experience",
+   "label": "J",
+   "x": 0.37669,
+   "y": 0.51513,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-J"
+  },
+  {
+   "name": "The Fool Stand-up Comedy",
+   "type": "stage",
+   "label": "D",
+   "x": 0.61864,
+   "y": 0.60197,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-D"
+  },
+  {
+   "name": "Muzeul Planetelor",
+   "type": "experience",
+   "label": "G",
+   "x": 0.32119,
+   "y": 0.63289,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-G"
+  },
+  {
+   "name": "Hype Play",
+   "type": "experience",
+   "label": "E",
+   "x": 0.66017,
+   "y": 0.67237,
+   "r": 0.01441,
+   "color": "purple",
+   "id": "loc-E"
+  },
+  {
+   "name": "Toalete",
+   "type": "toilets",
+   "icon": "wc",
+   "x": 0.61356,
+   "y": 0.14276,
+   "r": 0.01314,
+   "color": "pink",
+   "id": "wc"
+  },
+  {
+   "name": "Toalete",
+   "type": "toilets",
+   "icon": "wc",
+   "x": 0.05763,
+   "y": 0.21776,
+   "r": 0.01314,
+   "color": "pink",
+   "id": "wc-2"
+  },
+  {
+   "name": "Toalete",
+   "type": "toilets",
+   "icon": "wc",
+   "x": 0.55339,
+   "y": 0.72697,
+   "r": 0.01314,
+   "color": "pink",
+   "id": "wc-3"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.0839,
+   "y": 0.23158,
+   "r": 0.00975,
+   "color": "purple",
+   "id": "bar"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.15085,
+   "y": 0.23158,
+   "r": 0.00975,
+   "color": "purple",
+   "id": "bar-2"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.30932,
+   "y": 0.13618,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-3"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.34195,
+   "y": 0.15197,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-4"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.64873,
+   "y": 0.20526,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-5"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.35254,
+   "y": 0.25395,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-6"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.72669,
+   "y": 0.32632,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-7"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.32797,
+   "y": 0.39737,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-8"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.38644,
+   "y": 0.44934,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-9"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.76059,
+   "y": 0.46974,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-10"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.68305,
+   "y": 0.50132,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-11"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.57797,
+   "y": 0.56974,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-12"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.66017,
+   "y": 0.56053,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-13"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.37203,
+   "y": 0.6,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-14"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.73898,
+   "y": 0.59474,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-15"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.40127,
+   "y": 0.68553,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-16"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.53771,
+   "y": 0.79276,
+   "r": 0.00932,
+   "color": "purple",
+   "id": "bar-17"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.27839,
+   "y": 0.10987,
+   "r": 0.0089,
+   "color": "purple",
+   "id": "bar-18"
+  },
+  {
+   "name": "Teren de basket by BT",
+   "type": "sport",
+   "label": "O",
+   "x": 0.35212,
+   "y": 0.28947,
+   "r": 0.00847,
+   "color": "purple",
+   "id": "loc-O"
+  },
+  {
+   "name": "Terenuri de padel by Lidl",
+   "type": "sport",
+   "label": "P",
+   "x": 0.39576,
+   "y": 0.29211,
+   "r": 0.00847,
+   "color": "purple",
+   "id": "loc-P"
+  },
+  {
+   "name": "Magazin Lidl",
+   "type": "partner",
+   "label": "E",
+   "x": 0.78898,
+   "y": 0.3,
+   "r": 0.00847,
+   "color": "pink",
+   "id": "partner-E"
+  },
+  {
+   "name": "Stay Fit",
+   "type": "partner",
+   "label": "T",
+   "x": 0.40085,
+   "y": 0.52434,
+   "r": 0.00847,
+   "color": "pink",
+   "id": "partner-T"
+  },
+  {
+   "name": "Domeniile Mitroi",
+   "type": "music",
+   "label": "S",
+   "x": 0.32627,
+   "y": 0.15395,
+   "r": 0.00805,
+   "color": "purple",
+   "id": "loc-S"
+  },
+  {
+   "name": "Red Bull",
+   "type": "partner",
+   "label": "U",
+   "x": 0.24958,
+   "y": 0.25592,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-U"
+  },
+  {
+   "name": "Ursus Cooler",
+   "type": "partner",
+   "label": "A",
+   "x": 0.31822,
+   "y": 0.24671,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-A"
+  },
+  {
+   "name": "eMAG",
+   "type": "partner",
+   "label": "J",
+   "x": 0.22288,
+   "y": 0.26974,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-J"
+  },
+  {
+   "name": "Head & Shoulders + Old Spice",
+   "type": "partner",
+   "label": "R",
+   "x": 0.31229,
+   "y": 0.28487,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-R"
+  },
+  {
+   "name": "Essence",
+   "type": "partner",
+   "label": "K",
+   "x": 0.21441,
+   "y": 0.29737,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-K"
+  },
+  {
+   "name": "Sprite",
+   "type": "partner",
+   "label": "L",
+   "x": 0.23686,
+   "y": 0.29145,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-L"
+  },
+  {
+   "name": "Partener I",
+   "type": "partner",
+   "label": "I",
+   "x": 0.1589,
+   "y": 0.34211,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "spot-I"
+  },
+  {
+   "name": "Bumbu",
+   "type": "partner",
+   "label": "O",
+   "x": 0.28517,
+   "y": 0.33947,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-O"
+  },
+  {
+   "name": "BT",
+   "type": "partner",
+   "label": "H",
+   "x": 0.30763,
+   "y": 0.34408,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-H"
+  },
+  {
+   "name": "Coca-Cola",
+   "type": "partner",
+   "label": "F",
+   "x": 0.15381,
+   "y": 0.38882,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-F"
+  },
+  {
+   "name": "Ursus Remix",
+   "type": "partner",
+   "label": "C",
+   "x": 0.7589,
+   "y": 0.43289,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-C"
+  },
+  {
+   "name": "Jägermeister",
+   "type": "partner",
+   "label": "S",
+   "x": 0.39492,
+   "y": 0.49342,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-S"
+  },
+  {
+   "name": "Red Bull",
+   "type": "partner",
+   "label": "U",
+   "x": 0.75847,
+   "y": 0.49737,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-U-2"
+  },
+  {
+   "name": "Kent",
+   "type": "partner",
+   "label": "V",
+   "x": 0.57881,
+   "y": 0.52895,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-V"
+  },
+  {
+   "name": "Red Bull",
+   "type": "partner",
+   "label": "U",
+   "x": 0.39788,
+   "y": 0.58816,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-U-3"
+  },
+  {
+   "name": "Glo Hilo Join the Circle",
+   "type": "partner",
+   "label": "G",
+   "x": 0.39068,
+   "y": 0.73816,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-G"
+  },
+  {
+   "name": "Bump App",
+   "type": "partner",
+   "label": "M",
+   "x": 0.26653,
+   "y": 0.31053,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-M"
+  },
+  {
+   "name": "Takis",
+   "type": "partner",
+   "label": "N",
+   "x": 0.25466,
+   "y": 0.33355,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-N"
+  },
+  {
+   "name": "Lidl",
+   "type": "partner",
+   "label": "D",
+   "x": 0.28263,
+   "y": 0.37829,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-D"
+  },
+  {
+   "name": "BT",
+   "type": "partner",
+   "label": "H",
+   "x": 0.2178,
+   "y": 0.40526,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-H-2"
+  },
+  {
+   "name": "Partener W",
+   "type": "partner",
+   "label": "W",
+   "x": 0.15975,
+   "y": 0.4375,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "spot-W"
+  },
+  {
+   "name": "Ursus Sports Bar",
+   "type": "partner",
+   "label": "B",
+   "x": 0.36737,
+   "y": 0.24934,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-B"
+  },
+  {
+   "name": "Velo",
+   "type": "partner",
+   "label": "Q",
+   "x": 0.29195,
+   "y": 0.26776,
+   "r": 0.00805,
+   "color": "pink",
+   "id": "partner-Q"
+  },
+  {
+   "name": "Roata panoramică",
+   "type": "experience",
+   "label": "H",
+   "x": 0.225,
+   "y": 0.33224,
+   "r": 0.00763,
+   "color": "purple",
+   "id": "loc-H"
+  },
+  {
+   "name": "Internet café: Aryo Gaming / No Name Lounge",
+   "type": "experience",
+   "label": "K",
+   "x": 0.65847,
+   "y": 0.43487,
+   "r": 0.00763,
+   "color": "purple",
+   "id": "loc-K"
+  },
+  {
+   "name": "Soundwaves Tattoo",
+   "type": "experience",
+   "label": "M",
+   "x": 0.68686,
+   "y": 0.45987,
+   "r": 0.00763,
+   "color": "purple",
+   "id": "loc-M"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.62669,
+   "y": 0.37368,
+   "r": 0.00593,
+   "color": "purple",
+   "id": "bar-19"
+  },
+  {
+   "name": "Eclipse Music Spot",
+   "type": "music",
+   "label": "R",
+   "x": 0.4928,
+   "y": 0.34211,
+   "r": 0.00551,
+   "color": "purple",
+   "id": "loc-R"
+  },
+  {
+   "name": "Promotori",
+   "type": "partner",
+   "label": "Y",
+   "x": 0.61186,
+   "y": 0.32697,
+   "r": 0.00508,
+   "color": "pink",
+   "id": "partner-Y"
+  },
+  {
+   "name": "Codițe Afro by Nazra",
+   "type": "experience",
+   "label": "N",
+   "x": 0.55381,
+   "y": 0.38816,
+   "r": 0.00508,
+   "color": "purple",
+   "id": "loc-N"
+  },
+  {
+   "name": "Pizza Vibe",
+   "type": "food",
+   "label": "4",
+   "x": 0.36949,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-4"
+  },
+  {
+   "name": "Nikos Greek Taverna",
+   "type": "food",
+   "label": "5",
+   "x": 0.38729,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-5"
+  },
+  {
+   "name": "Burgr Factory",
+   "type": "food",
+   "label": "6",
+   "x": 0.40932,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-6"
+  },
+  {
+   "name": "August Rumenit",
+   "type": "food",
+   "label": "7",
+   "x": 0.45169,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-7"
+  },
+  {
+   "name": "Splendid Chicken",
+   "type": "food",
+   "label": "8",
+   "x": 0.47119,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-8"
+  },
+  {
+   "name": "Cartofisserie",
+   "type": "food",
+   "label": "9",
+   "x": 0.4928,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-9"
+  },
+  {
+   "name": "La Mici",
+   "type": "food",
+   "label": "10",
+   "x": 0.51314,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-10"
+  },
+  {
+   "name": "Treevi & Bao House",
+   "type": "food",
+   "label": "11",
+   "x": 0.53983,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-11"
+  },
+  {
+   "name": "The Food Story",
+   "type": "food",
+   "label": "12",
+   "x": 0.56229,
+   "y": 0.14803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-12"
+  },
+  {
+   "name": "Cartofisserie",
+   "type": "food",
+   "label": "9",
+   "x": 0.09322,
+   "y": 0.16645,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-9-2"
+  },
+  {
+   "name": "Pizza Mafia",
+   "type": "food",
+   "label": "17",
+   "x": 0.09322,
+   "y": 0.20132,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-17"
+  },
+  {
+   "name": "Trenta Pizza",
+   "type": "food",
+   "label": "15",
+   "x": 0.44407,
+   "y": 0.22961,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-15"
+  },
+  {
+   "name": "Famous Waffles",
+   "type": "food",
+   "label": "3",
+   "x": 0.29788,
+   "y": 0.23684,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-3"
+  },
+  {
+   "name": "KAF",
+   "type": "cafe",
+   "label": "52",
+   "x": 0.33771,
+   "y": 0.24539,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-52"
+  },
+  {
+   "name": "Daiana Dines",
+   "type": "cafe",
+   "label": "53",
+   "x": 0.57585,
+   "y": 0.29671,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-53"
+  },
+  {
+   "name": "Reina",
+   "type": "food",
+   "label": "24",
+   "x": 0.62458,
+   "y": 0.30329,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-24"
+  },
+  {
+   "name": "Tanz",
+   "type": "cafe",
+   "label": "51",
+   "x": 0.56186,
+   "y": 0.33553,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-51"
+  },
+  {
+   "name": "American Ice Cream",
+   "type": "food",
+   "label": "1",
+   "x": 0.65297,
+   "y": 0.35789,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-1"
+  },
+  {
+   "name": "Domeniile Ostrov",
+   "type": "cafe",
+   "label": "55",
+   "x": 0.46907,
+   "y": 0.38158,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-55"
+  },
+  {
+   "name": "Meat Inc",
+   "type": "food",
+   "label": "27",
+   "x": 0.65847,
+   "y": 0.38158,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-27"
+  },
+  {
+   "name": "Transalpina",
+   "type": "food",
+   "label": "46",
+   "x": 0.54788,
+   "y": 0.40395,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-46"
+  },
+  {
+   "name": "Pokka Churros",
+   "type": "food",
+   "label": "31",
+   "x": 0.67839,
+   "y": 0.41118,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-31"
+  },
+  {
+   "name": "Vitium Burgers",
+   "type": "food",
+   "label": "37",
+   "x": 0.64619,
+   "y": 0.52368,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-37"
+  },
+  {
+   "name": "Galactic Popcorn",
+   "type": "food",
+   "label": "40",
+   "x": 0.24407,
+   "y": 0.15461,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-40"
+  },
+  {
+   "name": "5 to Go",
+   "type": "cafe",
+   "label": "49",
+   "x": 0.4839,
+   "y": 0.30855,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-49"
+  },
+  {
+   "name": "Burgerini",
+   "type": "food",
+   "label": "18",
+   "x": 0.50339,
+   "y": 0.30461,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-18"
+  },
+  {
+   "name": "Dabo",
+   "type": "food",
+   "label": "19",
+   "x": 0.51737,
+   "y": 0.29803,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-19"
+  },
+  {
+   "name": "5 to Go",
+   "type": "cafe",
+   "label": "49",
+   "x": 0.58644,
+   "y": 0.29079,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-49-2"
+  },
+  {
+   "name": "Altos Bar",
+   "type": "cafe",
+   "label": "56",
+   "x": 0.48475,
+   "y": 0.32961,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "cafe-56"
+  },
+  {
+   "name": "Texas BBQ",
+   "type": "food",
+   "label": "26",
+   "x": 0.64237,
+   "y": 0.33355,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-26"
+  },
+  {
+   "name": "Japanos",
+   "type": "food",
+   "label": "41",
+   "x": 0.45,
+   "y": 0.39671,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-41"
+  },
+  {
+   "name": "Ikaria",
+   "type": "food",
+   "label": "44",
+   "x": 0.525,
+   "y": 0.40395,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-44"
+  },
+  {
+   "name": "Le Jambon",
+   "type": "food",
+   "label": "45",
+   "x": 0.53729,
+   "y": 0.40395,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-45"
+  },
+  {
+   "name": "Panadrino",
+   "type": "food",
+   "label": "28",
+   "x": 0.66822,
+   "y": 0.39539,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-28"
+  },
+  {
+   "name": "Buzz Over",
+   "type": "food",
+   "label": "32",
+   "x": 0.65975,
+   "y": 0.46579,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-32"
+  },
+  {
+   "name": "Ruby",
+   "type": "food",
+   "label": "33",
+   "x": 0.65975,
+   "y": 0.48224,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-33"
+  },
+  {
+   "name": "Boutique Sweet",
+   "type": "food",
+   "label": "38",
+   "x": 0.63136,
+   "y": 0.53553,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "food-38"
+  },
+  {
+   "name": "American Ice Cream",
+   "type": "food",
+   "label": "1",
+   "x": 0.27458,
+   "y": 0.24342,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-1-2"
+  },
+  {
+   "name": "Eat Here Donuts",
+   "type": "food",
+   "label": "2",
+   "x": 0.28559,
+   "y": 0.24342,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-2"
+  },
+  {
+   "name": "Porc",
+   "type": "fashion",
+   "label": "1",
+   "x": 0.40339,
+   "y": 0.24737,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-1"
+  },
+  {
+   "name": "Shaormeria Băneasa",
+   "type": "food",
+   "label": "16",
+   "x": 0.47076,
+   "y": 0.23816,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-16"
+  },
+  {
+   "name": "Famous Waffles",
+   "type": "food",
+   "label": "3",
+   "x": 0.57881,
+   "y": 0.27829,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-3-2"
+  },
+  {
+   "name": "Canoleria",
+   "type": "food",
+   "label": "22",
+   "x": 0.59661,
+   "y": 0.28553,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-22"
+  },
+  {
+   "name": "Taco Bell",
+   "type": "food",
+   "label": "21",
+   "x": 0.55932,
+   "y": 0.30987,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-21"
+  },
+  {
+   "name": "Pizza Mafia",
+   "type": "food",
+   "label": "17",
+   "x": 0.39364,
+   "y": 0.33289,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-17-2"
+  },
+  {
+   "name": "Ice Concept",
+   "type": "fashion",
+   "label": "7",
+   "x": 0.4572,
+   "y": 0.37697,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-7"
+  },
+  {
+   "name": "Gold Baklava",
+   "type": "food",
+   "label": "42",
+   "x": 0.45551,
+   "y": 0.41184,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-42"
+  },
+  {
+   "name": "Krust",
+   "type": "food",
+   "label": "47",
+   "x": 0.55932,
+   "y": 0.41053,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-47"
+  },
+  {
+   "name": "Eat Here Donuts",
+   "type": "food",
+   "label": "2",
+   "x": 0.6822,
+   "y": 0.43487,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-2-2"
+  },
+  {
+   "name": "Made by Society",
+   "type": "fashion",
+   "label": "4",
+   "x": 0.68644,
+   "y": 0.52434,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-4"
+  },
+  {
+   "name": "Noriel",
+   "type": "fashion",
+   "label": "5",
+   "x": 0.75932,
+   "y": 0.54342,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-5"
+  },
+  {
+   "name": "Macaroni",
+   "type": "food",
+   "label": "23",
+   "x": 0.60678,
+   "y": 0.29803,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-23"
+  },
+  {
+   "name": "KFC",
+   "type": "food",
+   "label": "20",
+   "x": 0.53305,
+   "y": 0.31513,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-20"
+  },
+  {
+   "name": "Neovista",
+   "type": "fashion",
+   "label": "3",
+   "x": 0.5911,
+   "y": 0.31447,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-3"
+  },
+  {
+   "name": "Bulevard Doner",
+   "type": "food",
+   "label": "25",
+   "x": 0.62754,
+   "y": 0.32895,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-25"
+  },
+  {
+   "name": "Young Rich White",
+   "type": "fashion",
+   "label": "6",
+   "x": 0.44492,
+   "y": 0.37763,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-6"
+  },
+  {
+   "name": "FDA",
+   "type": "fashion",
+   "label": "14",
+   "x": 0.52331,
+   "y": 0.38618,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-14"
+  },
+  {
+   "name": "5 to Go",
+   "type": "cafe",
+   "label": "49",
+   "x": 0.43559,
+   "y": 0.4,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "cafe-49-3"
+  },
+  {
+   "name": "Sombrero",
+   "type": "food",
+   "label": "43",
+   "x": 0.46737,
+   "y": 0.40263,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-43"
+  },
+  {
+   "name": "Pick Up Coffee",
+   "type": "cafe",
+   "label": "50",
+   "x": 0.64237,
+   "y": 0.43355,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "cafe-50"
+  },
+  {
+   "name": "Lotto",
+   "type": "food",
+   "label": "35",
+   "x": 0.68178,
+   "y": 0.47829,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-35"
+  },
+  {
+   "name": "Dooz",
+   "type": "food",
+   "label": "36",
+   "x": 0.67246,
+   "y": 0.51776,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-36"
+  },
+  {
+   "name": "La Balci",
+   "type": "food",
+   "label": "39",
+   "x": 0.63559,
+   "y": 0.55329,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-39"
+  },
+  {
+   "name": "Signature by G",
+   "type": "fashion",
+   "label": "11",
+   "x": 0.50297,
+   "y": 0.37763,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-11"
+  },
+  {
+   "name": "Sea You Noodles",
+   "type": "food",
+   "label": "13",
+   "x": 0.58347,
+   "y": 0.14737,
+   "r": 0.00381,
+   "color": "purple",
+   "id": "food-13"
+  },
+  {
+   "name": "Plescavita",
+   "type": "food",
+   "label": "48",
+   "x": 0.11059,
+   "y": 0.15592,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-48"
+  },
+  {
+   "name": "Dominos",
+   "type": "food",
+   "label": "14",
+   "x": 0.38347,
+   "y": 0.24145,
+   "r": 0.00381,
+   "color": "purple",
+   "id": "food-14"
+  },
+  {
+   "name": "Book Zone + Cafenea",
+   "type": "cafe",
+   "label": "54",
+   "x": 0.4411,
+   "y": 0.26184,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "cafe-54"
+  },
+  {
+   "name": "Bogas",
+   "type": "fashion",
+   "label": "2",
+   "x": 0.36483,
+   "y": 0.33618,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-2"
+  },
+  {
+   "name": "Barner",
+   "type": "fashion",
+   "label": "25",
+   "x": 0.50339,
+   "y": 0.33816,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-25"
+  },
+  {
+   "name": "Art Area",
+   "type": "fashion",
+   "label": "23",
+   "x": 0.52246,
+   "y": 0.33947,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-23"
+  },
+  {
+   "name": "Dahlia",
+   "type": "fashion",
+   "label": "22",
+   "x": 0.5322,
+   "y": 0.33816,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-22"
+  },
+  {
+   "name": "Miniso",
+   "type": "fashion",
+   "label": "21",
+   "x": 0.54195,
+   "y": 0.33882,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-21"
+  },
+  {
+   "name": "Miniso",
+   "type": "fashion",
+   "label": "27",
+   "x": 0.55169,
+   "y": 0.33816,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-27"
+  },
+  {
+   "name": "Hamza",
+   "type": "fashion",
+   "label": "20",
+   "x": 0.57373,
+   "y": 0.33553,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-20"
+  },
+  {
+   "name": "Eau Dubai",
+   "type": "fashion",
+   "label": "8",
+   "x": 0.47797,
+   "y": 0.37763,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-8"
+  },
+  {
+   "name": "Secret Fashion Society",
+   "type": "fashion",
+   "label": "10",
+   "x": 0.49492,
+   "y": 0.37697,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-10"
+  },
+  {
+   "name": "Modish",
+   "type": "fashion",
+   "label": "12",
+   "x": 0.51271,
+   "y": 0.38553,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-12"
+  },
+  {
+   "name": "Lainer",
+   "type": "fashion",
+   "label": "13",
+   "x": 0.51864,
+   "y": 0.37039,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-13"
+  },
+  {
+   "name": "Party Shop",
+   "type": "fashion",
+   "label": "15",
+   "x": 0.52966,
+   "y": 0.37105,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-15"
+  },
+  {
+   "name": "Waves",
+   "type": "fashion",
+   "label": "18",
+   "x": 0.56525,
+   "y": 0.38289,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-18"
+  },
+  {
+   "name": "Girl Code",
+   "type": "fashion",
+   "label": "19",
+   "x": 0.575,
+   "y": 0.38289,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-19"
+  },
+  {
+   "name": "Vafe Obraznice",
+   "type": "food",
+   "label": "29",
+   "x": 0.64237,
+   "y": 0.41447,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-29"
+  },
+  {
+   "name": "Pure Vibe",
+   "type": "food",
+   "label": "30",
+   "x": 0.65466,
+   "y": 0.40987,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-30"
+  },
+  {
+   "name": "Kranz",
+   "type": "food",
+   "label": "34",
+   "x": 0.66864,
+   "y": 0.45329,
+   "r": 0.00424,
+   "color": "purple",
+   "id": "food-34"
+  },
+  {
+   "name": "Caravana cu medici",
+   "type": "medic",
+   "icon": "plus",
+   "x": 0.74534,
+   "y": 0.66974,
+   "r": 0.00466,
+   "color": "purple",
+   "id": "medic"
+  },
+  {
+   "name": "Southside",
+   "type": "fashion",
+   "label": "24",
+   "x": 0.51314,
+   "y": 0.33289,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-24"
+  },
+  {
+   "name": "Grim",
+   "type": "fashion",
+   "label": "26",
+   "x": 0.49958,
+   "y": 0.35263,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-26"
+  },
+  {
+   "name": "Flash Art",
+   "type": "fashion",
+   "label": "9",
+   "x": 0.48686,
+   "y": 0.37763,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-9"
+  },
+  {
+   "name": "Maws Shop",
+   "type": "fashion",
+   "label": "17",
+   "x": 0.5428,
+   "y": 0.38618,
+   "r": 0.00424,
+   "color": "pink",
+   "id": "fashion-17"
+  },
+  {
+   "name": "Urban Brands",
+   "type": "fashion",
+   "label": "16",
+   "x": 0.53856,
+   "y": 0.37039,
+   "r": 0.00381,
+   "color": "pink",
+   "id": "fashion-16"
+  },
+  {
+   "name": "Bar",
+   "type": "bar",
+   "icon": "bar",
+   "x": 0.39619,
+   "y": 0.79737,
+   "r": 0.00551,
+   "color": "purple",
+   "id": "bar-20"
+  },
+  {
+   "x": 0.05169,
+   "y": 0.375,
+   "name": "Spital",
+   "type": "medic",
+   "icon": "plus",
+   "printed": true,
+   "id": "hospital"
+  },
+  {
+   "x": 0.08432,
+   "y": 0.12368,
+   "name": "Locker – Fanbox",
+   "type": "service",
+   "icon": "lock",
+   "printed": true,
+   "id": "locker"
+  },
+  {
+   "x": 0.14831,
+   "y": 0.06316,
+   "name": "Top-up",
+   "type": "service",
+   "icon": "cash",
+   "printed": true,
+   "id": "topup"
+  },
+  {
+   "x": 0.0322,
+   "y": 0.03618,
+   "name": "Acces rapid",
+   "type": "entrance",
+   "icon": "entrance",
+   "printed": true,
+   "id": "entrance"
+  },
+  {
+   "x": 0.40466,
+   "y": 0.60658,
+   "name": "Top-up",
+   "type": "service",
+   "icon": "cash",
+   "printed": true,
+   "id": "topup-2"
+  },
+  {
+   "x": 0.6428,
+   "y": 0.55461,
+   "name": "Sex shop by Love Beach",
+   "type": "service",
+   "icon": "heart",
+   "printed": true,
+   "id": "loveshop"
+  },
+  {
+   "x": 0.68136,
+   "y": 0.14211,
+   "name": "Caravana cu medici",
+   "type": "medic",
+   "icon": "plus",
+   "printed": true,
+   "id": "medic-2"
+  },
+  {
+   "x": 0.77161,
+   "y": 0.34013,
+   "name": "Sistem de garanție",
+   "type": "service",
+   "icon": "cup",
+   "printed": true,
+   "id": "deposit"
+  },
+  {
+   "x": 0.83136,
+   "y": 0.34803,
+   "name": "Sistem de garanție",
+   "type": "service",
+   "icon": "cup",
+   "printed": true,
+   "id": "deposit-2"
+  },
+  {
+   "x": 0.75763,
+   "y": 0.37697,
+   "name": "Top-up",
+   "type": "service",
+   "icon": "cash",
+   "printed": true,
+   "id": "topup-3"
+  },
+  {
+   "x": 0.72966,
+   "y": 0.68487,
+   "name": "Top-up",
+   "type": "service",
+   "icon": "cash",
+   "printed": true,
+   "id": "topup-4"
+  },
+  {
+   "x": 0.73136,
+   "y": 0.75,
+   "name": "ATM",
+   "type": "service",
+   "icon": "atm",
+   "printed": true,
+   "id": "atm"
+  },
+  {
+   "x": 0.74364,
+   "y": 0.77829,
+   "name": "Check-in",
+   "type": "service",
+   "icon": "check",
+   "printed": true,
+   "id": "checkin"
+  },
+  {
+   "x": 0.75847,
+   "y": 0.82105,
+   "name": "MAI",
+   "type": "service",
+   "icon": "shield",
+   "printed": true,
+   "id": "mai"
+  },
+  {
+   "x": 0.80593,
+   "y": 0.92039,
+   "name": "Acces rapid",
+   "type": "entrance",
+   "icon": "entrance",
+   "printed": true,
+   "id": "entrance-2"
+  },
+  {
+   "x": 0.72288,
+   "y": 0.95329,
+   "name": "Locker – Fanbox",
+   "type": "service",
+   "icon": "lock",
+   "printed": true,
+   "id": "locker-2"
+  },
+  {
+   "x": 0.75847,
+   "y": 0.97368,
+   "name": "Bilete",
+   "type": "service",
+   "icon": "ticket",
+   "printed": true,
+   "id": "tickets"
+  },
+  {
+   "x": 0.38983,
+   "y": 0.76645,
+   "name": "Zonă VIP",
+   "type": "service",
+   "icon": "star",
+   "printed": true,
+   "id": "vip"
+  },
+  {
+   "x": 0.54407,
+   "y": 0.75855,
+   "name": "Zonă VIP",
+   "type": "service",
+   "icon": "star",
+   "printed": true,
+   "id": "vip-2"
+  },
+  {
+   "x": 0.20805,
+   "y": 0.15724,
+   "name": "ATM",
+   "type": "service",
+   "icon": "atm",
+   "printed": true,
+   "id": "atm-2"
+  },
+  {
+   "x": 0.13856,
+   "y": 0.14803,
+   "name": "MAI",
+   "type": "service",
+   "icon": "shield",
+   "printed": true,
+   "id": "mai-2"
+  }
+ ]
+}

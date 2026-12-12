@@ -1,5 +1,9 @@
 package com.festmesh.mesh
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.coroutineScope
+import com.festmesh.model.SosStatus
+import com.festmesh.model.SosAlert
 import com.festmesh.model.ChatMessage
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
@@ -30,6 +34,7 @@ object FakeFriends {
     /** Middle of the official map (venue.json placeholder GPS frame). Positions follow venue.json. */
     private val CENTER = GeoPoint(43.948471, 28.637)
     private val IDS = setOf(101, 102, 103, 104)
+    private val SOS_IDS = setOf(9_000_000_001L, 9_000_000_002L)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -62,12 +67,48 @@ object FakeFriends {
                 delay(1000)
             }
         }
+        staffDemo = scope.launch { playStaff() }
+    }
+
+    private var staffDemo: Job? = null
+
+    /**
+     * Staff demo on one phone: while this is a staff phone, two strangers' SOS calls arrive
+     * (sosAlerts), and my own SOS gets fake staff receipts (mySos SENT -> DELIVERED -> COMING).
+     * Only while fake friends run; real calls from the mesh are merged, never replaced.
+     */
+    private suspend fun playStaff() = coroutineScope {
+        launch {
+            AppState.staffMode.collectLatest { staff ->
+                if (!staff) return@collectLatest
+                delay(6_000)
+                addSos(SosAlert(9_000_000_001L, "Maria", GeoPoint(43.9474, 28.6352), now() - 40, hops = 4, status = SosStatus.DELIVERED, accuracyM = 12, battery = 23))
+                delay(14_000)
+                addSos(SosAlert(9_000_000_002L, "Tudor", GeoPoint(43.9500, 28.6395), now() - 10, hops = 2, status = SosStatus.DELIVERED, accuracyM = 30, battery = 61))
+            }
+        }
+        launch {
+            AppState.mySos.collectLatest { s ->
+                if (s == null || s.status != SosStatus.SENT) return@collectLatest
+                delay(4_000)
+                AppState.mySos.update { if (it?.msgId == s.msgId) it.copy(status = SosStatus.DELIVERED) else it }
+                delay(8_000)
+                AppState.mySos.update { if (it?.msgId == s.msgId) it.copy(status = SosStatus.COMING) else it }
+            }
+        }
+    }
+
+    private fun addSos(a: SosAlert) = AppState.sosAlerts.update { list ->
+        if (list.any { it.msgId == a.msgId }) list else listOf(a) + list
     }
 
     /** Removes only the fake ids (pins, messages, meet points); anyone real stays. */
     fun stop() {
         job?.cancel()
         job = null
+        staffDemo?.cancel()
+        staffDemo = null
+        AppState.sosAlerts.update { list -> list.filter { it.msgId !in SOS_IDS } }
         script?.cancel()
         script = null
         AppState.friends.update { it - IDS }
