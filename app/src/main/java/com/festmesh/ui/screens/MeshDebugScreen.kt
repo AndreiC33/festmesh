@@ -158,6 +158,23 @@ private fun StaffSection() {
             }
         }
         mySos?.let { Text("My SOS: ${it.status}") }
+        // Signed festival offers (model/Offer.kt): test send on the control-room phone, list on all.
+        val offers by AppState.offers.collectAsStateWithLifecycle()
+        if (staffMode && com.festmesh.mesh.Offers.organiserKey != null) {
+            OutlinedButton(onClick = {
+                // A real bar from venue.json, so the card shows distance + SHOW ON MAP.
+                val bar = com.festmesh.map.Venue.loadedOrNull()?.landmarks
+                    ?.filter { it.type == com.festmesh.map.LandmarkType.BAR }?.randomOrNull()
+                val id = MeshApi.sendOffer(
+                    com.festmesh.model.OfferKind.OFFER,
+                    "2-for-1 at ${bar?.name ?: "the bar"}".take(40),
+                    "Next 15 min, show this screen.",
+                    placeId = bar?.id, radiusM = if (bar != null) 1000 else null, minutes = 15,
+                )
+                if (id == null) MeshLog.add("test offer not sent (see log)")
+            }) { Text("Send test offer (control room)") }
+        }
+        offers.forEach { o -> Text("${o.kind}: ${o.title}${o.sponsor?.let { " · $it" } ?: ""}") }
         if (staffMode) {
             Text("STAFF MODE: ${Staff.name}")
             Text(

@@ -127,6 +127,8 @@ class StaffWebServer(private val context: Context) {
                             if (known) respond(out, 200, "application/json", """{"ok":true}""".encodeToByteArray())
                             else respond(out, 404, "application/json", """{"error":"unknown SOS"}""".encodeToByteArray())
                         }
+                    path == "/offer" && method == "POST" ->
+                        if (authorized(headers, code, out, ip)) postOffer(input, headers, out)
                     method == "GET" -> serveAsset(out, path)
                     else -> respond(out, 405, "text/plain", "method not allowed".encodeToByteArray())
                 }
@@ -198,7 +200,56 @@ class StaffWebServer(private val context: Context) {
             .put("sos", sos)
             .put("crowd", crowdJson())
             .put("siteTotal", CrowdMesh.siteTotal.value ?: JSONObject.NULL)
+            .put("organiser", Offers.organiserKey != null)
+            .put("offers", JSONArray().also { arr ->
+                Offers.log.values.sortedByDescending { it.sentAt }.forEach { o ->
+                    arr.put(
+                        JSONObject()
+                            .put("id", o.id.toString()).put("kind", o.kind.name)
+                            .put("title", o.title).put("text", o.text)
+                            .put("placeId", o.placeId ?: JSONObject.NULL).put("radiusM", o.radiusM ?: JSONObject.NULL)
+                            .put("sponsor", o.sponsor ?: JSONObject.NULL)
+                            .put("sentAt", o.sentAt).put("validUntil", o.validUntil),
+                    )
+                }
+            })
             .toString()
+    }
+
+    /** POST /offer (spec in model/Offer.kt). Runs the send on the main thread. */
+    private suspend fun postOffer(input: InputStream, headers: Map<String, String>, out: OutputStream) {
+        fun err(status: Int, msg: String) =
+            respond(out, status, "application/json", JSONObject().put("error", msg).toString().encodeToByteArray())
+        val len = headers["content-length"]?.toIntOrNull() ?: 0
+        if (len !in 1..4096) { err(400, "body missing or too big"); return }
+        val body = ByteArray(len)
+        var read = 0
+        while (read < len) { val n = input.read(body, read, len - read); if (n < 0) break; read += n }
+        val o = try { JSONObject(body.decodeToString(0, read)) } catch (e: Exception) { null }
+        val kind = o?.optString("kind", "OFFER")?.let { k -> com.festmesh.model.OfferKind.values().firstOrNull { it.name == k } }
+        val title = o?.optString("title", "")?.trim().orEmpty()
+        if (o == null || kind == null || title.isEmpty()) { err(400, "need kind OFFER or NOTICE and a title"); return }
+        val result: Pair<Int, String> = withContext(Dispatchers.Main) {
+            when {
+                Offers.organiserKey == null -> 403 to "this phone has no organiser key (scan the control-room QR)"
+                Offers.waitS() > 0 -> 429 to "wait ${Offers.waitS()} s between offers"
+                else -> {
+                    val id = MeshApi.sendOffer(
+                        kind, title, o.optString("text", ""),
+                        placeId = o.optString("placeId", "").ifEmpty { null },
+                        radiusM = if (o.has("radiusM") && !o.isNull("radiusM")) o.optInt("radiusM") else null,
+                        sponsor = o.optString("sponsor", "").ifEmpty { null },
+                        minutes = o.optInt("minutes", 15),
+                    )
+                    if (id != null) 200 to id.toString() else 503 to "mesh not running"
+                }
+            }
+        }
+        if (result.first == 200) {
+            respond(out, 200, "application/json", JSONObject().put("ok", true).put("id", result.second).toString().encodeToByteArray())
+        } else {
+            err(result.first, result.second)
+        }
     }
 
     /** The place an SOS counts towards (same zone rule as the crowd counts), or null between places. */

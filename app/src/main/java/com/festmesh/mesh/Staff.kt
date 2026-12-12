@@ -40,6 +40,7 @@ object Staff {
 
     /** Called at startup (MainActivity / Mesh.start). Safe to call more than once. */
     fun loadSaved() {
+        Offers.loadSaved()
         if (privateKey != null) return
         val saved = Prefs.loadStaff() ?: return
         privateKey = try { StaffCrypto.privateKeyFromRaw(saved.first) } catch (e: Exception) { null }
@@ -48,13 +49,23 @@ object Staff {
         AppState.staffMode.value = true
     }
 
+    /** A staff QR (k = staff key), or the control-room QR (k + o = organiser key, can send offers). */
     fun join(qrText: String): Boolean {
-        val (key, staffName) = StaffCrypto.fromQrString(qrText) ?: return false
-        privateKey = key
-        name = staffName
-        Prefs.saveStaff(StaffCrypto.rawOf(key), staffName)
-        AppState.staffMode.value = true
-        MeshLog.add("staff mode ON as $staffName")
+        val staff = StaffCrypto.fromQrString(qrText)
+        val organiser = com.festmesh.crypto.OrganiserCrypto.fromQrString(qrText)
+        if (staff == null && organiser == null) return false
+        if (staff != null) {
+            val (key, staffName) = staff
+            privateKey = key
+            name = staffName
+            Prefs.saveStaff(StaffCrypto.rawOf(key), staffName)
+            AppState.staffMode.value = true
+            MeshLog.add("staff mode ON as $staffName")
+        }
+        if (organiser != null) {
+            Offers.setKey(organiser)
+            MeshLog.add("control room: this phone can send festival offers")
+        }
         return true
     }
 
@@ -63,6 +74,7 @@ object Staff {
         received.clear()
         answered.clear()
         Prefs.saveStaff(null, null)
+        Offers.setKey(null)
         AppState.staffMode.value = false
         AppState.sosAlerts.value = emptyList()
         MeshLog.add("staff mode OFF")

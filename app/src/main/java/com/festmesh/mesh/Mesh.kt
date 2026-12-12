@@ -303,6 +303,7 @@ object Mesh {
             val meetIds = AppState.meetPoints.value.map { it.msgId }.toSet()
             AppState.acks.update { all -> all.filterKeys { it in meetIds } }
             AppState.sosAlerts.update { list -> list.filter { it.timestamp >= now - SOS_KEEP_S } }
+            Offers.prune(now)
         }
     }
 

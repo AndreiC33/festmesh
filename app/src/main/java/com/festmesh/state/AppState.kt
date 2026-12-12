@@ -14,6 +14,7 @@ import com.festmesh.model.MySos
 import com.festmesh.model.PlaceCrowd
 import com.festmesh.model.SosAlert
 import com.festmesh.model.StaffServer
+import com.festmesh.model.FestivalOffer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -50,6 +51,9 @@ object AppState {
 
     // Crowd per place (see model/Crowd.kt): placeId -> estimate. A's mesh fills it; the map shows it.
     val crowd = MutableStateFlow<Map<String, PlaceCrowd>>(emptyMap())
+
+    /** Signed festival offers / notices this phone should show, newest first (model/Offer.kt). Mesh writes. */
+    val offers = MutableStateFlow<List<FestivalOffer>>(emptyList())
 
     // Settings / debug
     val liveSharing = MutableStateFlow(LiveSharing.ON)

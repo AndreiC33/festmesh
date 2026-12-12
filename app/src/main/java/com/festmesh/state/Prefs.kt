@@ -89,4 +89,15 @@ object Prefs {
     private const val KEY_GROUP_KEY = "group_key"
     private const val KEY_STAFF_KEY = "staff_key"
     private const val KEY_STAFF_NAME = "staff_name"
+    private const val KEY_ORGANISER_KEY = "organiser_key"
+
+    /** Control-room phone only: the organiser private key (32 bytes). null clears it. */
+    fun saveOrganiser(rawKey: ByteArray?) {
+        val e = sp.edit()
+        if (rawKey == null) e.remove(KEY_ORGANISER_KEY)
+        else e.putString(KEY_ORGANISER_KEY, Base64.encodeToString(rawKey, Base64.NO_WRAP))
+        e.apply()
+    }
+
+    fun loadOrganiser(): ByteArray? = sp.getString(KEY_ORGANISER_KEY, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
 }

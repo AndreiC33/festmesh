@@ -84,6 +84,25 @@ object MeshApi {
     }
 
     /**
+     * Control-room phone (scanned the control-room QR): sends a signed festival offer or notice to
+     * every phone (model/Offer.kt). [placeId] + [radiusM]: only phones that close to the place show it.
+     * Returns the offer id, or null (not the control-room phone, mesh off, empty title, or less than
+     * 30 s since the last one).
+     */
+    fun sendOffer(
+        kind: com.festmesh.model.OfferKind,
+        title: String,
+        text: String,
+        placeId: String? = null,
+        radiusM: Int? = null,
+        sponsor: String? = null,
+        minutes: Int = 15,
+    ): Long? {
+        val router = Mesh.router ?: run { MeshLog.add("offer not sent: mesh not running"); return null }
+        return Offers.send(router, kind, title, text, placeId, radiusM, sponsor, minutes)
+    }
+
+    /**
      * Staff phone: tap "On my way" for an SOS. [msgId] = SosAlert.msgId.
      * Sends the COMING receipt to the person who asked for help.
      */

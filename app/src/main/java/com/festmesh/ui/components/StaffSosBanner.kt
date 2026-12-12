@@ -39,17 +39,22 @@ import com.festmesh.state.AppState
 import com.festmesh.ui.theme.Bp
 import com.festmesh.ui.theme.BpShapes
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Staff phone, on every tab except Staff: the newest open SOS as a banner at the top, with
  * "On my way" right on it (MeshApi.answerSos) and a way to the full desk. Closing it hides that
  * one call here; it stays open on the Staff tab. Answered calls (COMING) disappear by themselves.
  */
+/** SOS calls closed from the banner on this phone. Shared by every tab (each tab draws its own). */
+private val closedSos = MutableStateFlow<Set<Long>>(emptySet())
+
 @Composable
 fun BoxScope.StaffSosBanner(onOpenDesk: () -> Unit) {
     val staff by AppState.staffMode.collectAsStateWithLifecycle()
     val alerts by AppState.sosAlerts.collectAsStateWithLifecycle()
-    var hidden by remember { mutableStateOf(setOf<Long>()) }
+    val hidden by closedSos.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(Unit) {
         while (true) { delay(15_000); now = System.currentTimeMillis() / 1000 }
@@ -94,7 +99,7 @@ fun BoxScope.StaffSosBanner(onOpenDesk: () -> Unit) {
             Text(
                 "✕",
                 color = Bp.Label2,
-                modifier = Modifier.clip(CircleShape).clickable { hidden = hidden + a.msgId }.padding(6.dp),
+                modifier = Modifier.clip(CircleShape).clickable { closedSos.update { it + a.msgId } }.padding(6.dp),
             )
         }
         Text(details, color = Bp.Label2, style = MaterialTheme.typography.bodySmall)

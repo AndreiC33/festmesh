@@ -131,6 +131,13 @@ class Router(
 
     // ---- SOS to festival staff (crypto/StaffCrypto.kt) ----
 
+    /** A packet whose body needs its own header first (e.g. signed over the header). Returns its msgId. */
+    fun sendBuilt(groupTag: Int, ttl: Int, label: String, build: (PacketHeader) -> ByteArray): Long {
+        val header = newHeader(ttl, groupTag)
+        flood(header, build(header), null, label)
+        return header.msgId
+    }
+
     /** My SOS (or a re-send: body.refMsgId = first msgId, same [out]) to the staff key. Returns its msgId. */
     fun sendStaffSos(body: PacketBody, out: StaffCrypto.Outgoing): Long {
         val header = newHeader(STAFF_TTL, StaffCrypto.SOS_TAG)
@@ -254,6 +261,8 @@ class Router(
             if (!onStaffSos(packet, h, now)) return
         } else if (h.groupTag == StaffCrypto.RECEIPT_TAG) {
             onReceipt(packet, h, now)
+        } else if (h.groupTag == Offers.TAG) {
+            if (!Offers.onPacket(packet, h, now)) { countDropped(); return }   // forged or expired: not relayed
         } else if (group != null && h.groupTag == tagOf(group.key)) {
             val plain = GroupCrypto.decrypt(group.key, packet.encryptedBody, PacketCodec.aad(h))
             body = plain?.let { PacketCodec.decodeBody(it) }
@@ -406,7 +415,8 @@ class Router(
             expiresAt = now + STORE_S
         }
         store.remove(key)
-        val priority = body != null || h.groupTag == StaffCrypto.SOS_TAG || h.groupTag == StaffCrypto.RECEIPT_TAG
+        val priority = body != null || h.groupTag == StaffCrypto.SOS_TAG || h.groupTag == StaffCrypto.RECEIPT_TAG ||
+            h.groupTag == Offers.TAG
         store[key] = Stored(bytes, expiresAt, priority, ++storeSeq)
         prune(now)
     }

@@ -18,6 +18,7 @@ import com.festmesh.ui.theme.ButtonTextSmall
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.screens.StaffScreen
 import com.festmesh.ui.components.StaffSosBanner
+import com.festmesh.ui.components.OfferBanner
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -206,6 +207,8 @@ fun FestMeshApp() {
                         }
                         // Staff phone: open SOS on top of every other tab, with "On my way" on it.
                         if (t != Tab.STAFF) StaffSosBanner(onOpenDesk = { tab = Tab.STAFF })
+                        // Signed festival offers / notices (model/Offer.kt); yields to an open SOS banner.
+                        if (t != Tab.STAFF) OfferBanner()
                     }
                 }
             }
