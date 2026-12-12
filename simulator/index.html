@@ -643,6 +643,13 @@ async function compareSos() {
   const wasOn = ui.anchors.checked;
   const A = measure(false);
   const locSends = sampleSenders(16).reduce((s, i) => s + floodSends(i, LOC_TTL), 0) / 16;
+  // The app's crowd rule (Router.locTtl): phones seen nearby < 8 -> TTL 6, 8-19 -> 4, 20+ -> 3.
+  const stride = Math.max(1, Math.floor(NP / 20000)), R2 = RANGE * RANGE;
+  let seenNearby = 0; const probe = sampleSenders(40);
+  for (const i of probe) { let c = 0; for (let j = 0; j < NP; j += stride) { const dx = px[j] - px[i], dy = py[j] - py[i]; if (j !== i && dx * dx + dy * dy <= R2) c++; } seenNearby += c * stride; }
+  seenNearby /= probe.length;
+  const ruleTtl = seenNearby >= 20 ? 3 : seenNearby >= 8 ? 4 : LOC_TTL;
+  const ruleSends = ruleTtl === LOC_TTL ? locSends : sampleSenders(16).reduce((s, i) => s + floodSends(i, ruleTtl), 0) / 16;
   const B = measure(true);
   N = wasOn ? NP + NA : NP; anchorsOn = wasOn; rebuildTopology(wasOn); clearMessage();
   const sec = d => d === null ? "never" : (d * HOP_DELAY).toFixed(2) + " s";
@@ -662,9 +669,11 @@ async function compareSos() {
     </tbody>`;
   $("cmpNote").innerHTML = `Every phone sends an SOS. Staff: <b>${fmt(staffIdx.length)}</b> phones (1 per ${fmt(+ui.staff.value)} people)` +
     `; anchors every <b>${ui.spacing.value} m</b>. One frozen moment, 100% relaying; walking only helps.`;
-  const perSec = locSends / LOC_EVERY_S;
-  $("locLoad").innerHTML = `<b>Location sharing at this size:</b> each phone relays about <b>${perSec.toFixed(0)} packets/s</b>` +
-    ` (~${(perSec * LOC_BYTES / 1024).toFixed(1)} KB/s) if everyone shares every ${LOC_EVERY_S} s with TTL ${LOC_TTL}.`;
+  const perSec = locSends / LOC_EVERY_S, rulePerSec = ruleSends / LOC_EVERY_S;
+  const kb = v => (v * LOC_BYTES / 1024).toFixed(1);
+  $("locLoad").innerHTML = `<b>Location sharing at this size</b> (everyone every ${LOC_EVERY_S} s): each phone relays about` +
+    ` <b>${perSec.toFixed(0)} packets/s</b> (~${kb(perSec)} KB/s) with TTL ${LOC_TTL}; with the app's crowd rule` +
+    ` (~${fmt(Math.round(seenNearby))} phones in range → TTL ${ruleTtl}) about <b>${rulePerSec.toFixed(rulePerSec < 10 ? 1 : 0)} packets/s</b> (~${kb(rulePerSec)} KB/s).`;
   drawCmpChart(A.cdf, B.cdf);
 }
 function drawCmpChart(a, b) {

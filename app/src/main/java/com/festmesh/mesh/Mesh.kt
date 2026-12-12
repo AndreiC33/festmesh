@@ -40,11 +40,17 @@ object Mesh {
      * duplicates after a reinstall) but different every day, so a phone can't be tracked across
      * days. Prefs must be initialised first.
      */
-    val myEndpointName: String by lazy {
-        val day = System.currentTimeMillis() / 86_400_000L
+    val myEndpointName: String get() = nameForDay(rotationDay())
+
+    /** The name rotates at 08:00 UTC (10:00 in Romania): the quietest time at a festival. */
+    private fun rotationDay(): Long = (System.currentTimeMillis() - ROTATE_AT_UTC_MS) / 86_400_000L
+
+    private fun nameForDay(day: Long): String {
         val suffix = (Prefs.senderId().toLong() * 1_000_003L + day).hashCode() and 0xFFFF
-        "${Build.MODEL}#${suffix.toString(16).padStart(4, '0')}"
+        return "${Build.MODEL}#${suffix.toString(16).padStart(4, '0')}"
     }
+
+    private var advertisedName: String? = null
 
     var transport: MeshTransport? = null
         private set
@@ -69,7 +75,8 @@ object Mesh {
         transport = t
         val r = Router(t, s)
         router = r
-        r.start(myEndpointName)
+        advertisedName = myEndpointName
+        r.start(advertisedName!!)
         // Re-check connections whenever chain mode or its allow-list changes.
         s.launch {
             combine(AppState.chainMode, ChainMode.allowed) { _, _ -> Unit }
@@ -80,7 +87,8 @@ object Mesh {
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
         s.launch { pruneLoop() }
-        s.launch { CrowdMesh.loop(ctx, t) }   // anonymous crowd counts per place (model/Crowd.kt)
+        s.launch { CrowdMesh.loop(ctx, t) }
+        s.launch { renameLoop() }   // anonymous crowd counts per place (model/Crowd.kt)
         // Staff phones run the control-room web server (StaffWebServer) while staff mode is on.
         val web = StaffWebServer(ctx)
         webServer = web
@@ -201,6 +209,35 @@ object Mesh {
         return first
     }
 
+    /** A crew SOS, re-sent every 2 min (3 more times, same refMsgId) in case nobody was in range. */
+    fun sendCrewSos(position: GeoPoint): Long? {
+        val crewId = AppState.group.value?.id ?: return null
+        val first = send(body(PacketType.SOS, position)) ?: return null
+        scope?.launch {
+            repeat(CREW_SOS_RESENDS) { i ->
+                delay(SOS_RESEND_MS)
+                if (AppState.group.value?.id != crewId) return@launch
+                val pos = AppState.myPosition.value ?: position
+                send(body(PacketType.SOS, pos, refMsgId = first))
+                MeshLog.add("crew SOS re-sent (${i + 1}/$CREW_SOS_RESENDS)")
+            }
+        }
+        return first
+    }
+
+    /** The visible name changes once a day without an app restart: a quick mesh restart at rotation time. */
+    private suspend fun renameLoop() {
+        while (true) {
+            delay(60_000)
+            val ctx = appContext ?: continue
+            if (advertisedName != null && advertisedName != myEndpointName) {
+                MeshLog.add("daily name change: restarting the mesh as $myEndpointName")
+                restart(ctx)
+                return
+            }
+        }
+    }
+
     /** Debug: a real encrypted chat message through the Router (needs a group). */
     fun sendHello() {
         MeshApi.sendMessage("hello from ${AppState.me.value?.name ?: Build.MODEL}")
@@ -303,6 +340,8 @@ object Mesh {
     private const val MEET_RESEND_MS = 3 * 60_000L
     private const val PRUNE_EVERY_MS = 60_000L
     private const val SOS_RESENDS = 5
+    private const val CREW_SOS_RESENDS = 3
+    private const val ROTATE_AT_UTC_MS = 8 * 3_600_000L
     private const val SOS_RESEND_MS = 2 * 60_000L
     private const val SOS_KEEP_S = 6 * 3600L
     private const val MSG_KEEP_S = 6 * 3600L
