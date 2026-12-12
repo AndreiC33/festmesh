@@ -2,8 +2,10 @@ package com.festmesh.mesh
 
 import android.content.Context
 import android.location.Location
+import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
+import androidx.core.location.LocationManagerCompat
 import com.festmesh.location.LocationProvider
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.Group
@@ -27,11 +29,15 @@ import java.security.MessageDigest
  */
 object Mesh {
     /**
-     * Shown to other phones, e.g. "SM-N981B#86fd". The suffix comes from the saved senderId,
-     * so a phone keeps the same name across restarts (Prefs must be initialised first).
+     * Shown to other phones, e.g. "SM-N981B#86fd". Only the phone model, never the user's name.
+     * The suffix is derived from senderId + the day: stable across restarts (avoids "ghost"
+     * duplicates after a reinstall) but different every day, so a phone can't be tracked across
+     * days. Prefs must be initialised first.
      */
     val myEndpointName: String by lazy {
-        "${Build.MODEL}#${(Prefs.senderId() and 0xFFFF).toString(16).padStart(4, '0')}"
+        val day = System.currentTimeMillis() / 86_400_000L
+        val suffix = (Prefs.senderId().toLong() * 1_000_003L + day).hashCode() and 0xFFFF
+        "${Build.MODEL}#${suffix.toString(16).padStart(4, '0')}"
     }
 
     var transport: MeshTransport? = null
@@ -59,6 +65,15 @@ object Mesh {
 
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
+        if (!isLocationToggleOn(ctx)) {
+            MeshLog.add("WARNING: Location is OFF. Android 8-11 needs it ON for Nearby to find phones.")
+        }
+    }
+
+    /** The quick-settings Location toggle (not the permission). Nearby needs it on Android 8-11. */
+    fun isLocationToggleOn(context: Context): Boolean {
+        val lm = context.getSystemService(LocationManager::class.java) ?: return true
+        return LocationManagerCompat.isLocationEnabled(lm)
     }
 
     fun stop() {
@@ -93,6 +108,7 @@ object Mesh {
         text: String? = null,
         meetAt: Long? = null,
         accuracyM: Int? = null,
+        refMsgId: Long? = null,
     ): PacketBody {
         val me = AppState.me.value
         return PacketBody(
@@ -107,7 +123,28 @@ object Mesh {
             senderName = me?.name ?: Build.MODEL,
             senderColor = me?.colorArgb,
             meetAt = meetAt,
+            refMsgId = refMsgId,
         )
+    }
+
+    /**
+     * Sends a MEET, then re-sends it (new msgId, same content, refMsgId = first msgId) every
+     * 3 min, at most 3 times, while a known friend hasn't ACKed it. Returns the first msgId.
+     */
+    fun sendMeetWithResends(position: GeoPoint, label: String, meetAt: Long?): Long? {
+        val first = send(body(PacketType.MEET, position, text = label, meetAt = meetAt)) ?: return null
+        scope?.launch {
+            repeat(MEET_RESENDS) { i ->
+                delay(MEET_RESEND_MS)
+                val friends = AppState.friends.value.keys
+                val acked = AppState.acks.value[first]?.keys ?: emptySet()
+                val missing = friends - acked
+                if (friends.isNotEmpty() && missing.isEmpty()) return@launch
+                send(body(PacketType.MEET, position, text = label, meetAt = meetAt, refMsgId = first))
+                MeshLog.add("MEET re-sent (${i + 1}/$MEET_RESENDS), no ACK yet from ${missing.size} friend(s)")
+            }
+        }
+        return first
     }
 
     /** Debug: a real encrypted chat message through the Router (needs a group). */
@@ -189,5 +226,7 @@ object Mesh {
     private fun now() = System.currentTimeMillis() / 1000
 
     private const val LOC_INTERVAL_S = 30L
+    private const val MEET_RESENDS = 3
+    private const val MEET_RESEND_MS = 3 * 60_000L
     private const val LOC_MOVE_M = 15f
 }

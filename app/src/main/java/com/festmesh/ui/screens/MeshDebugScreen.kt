@@ -23,6 +23,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import com.festmesh.mesh.Mesh
+import com.festmesh.mesh.MeshApi
+import com.festmesh.mesh.MeshDebug
 import com.festmesh.mesh.MeshLog
 import com.festmesh.model.LocationMode
 import com.festmesh.state.AppState
@@ -38,6 +40,7 @@ fun MeshDebugScreen() {
     val log by MeshLog.lines.collectAsStateWithLifecycle()
     val group by AppState.group.collectAsStateWithLifecycle()
     val me by AppState.me.collectAsStateWithLifecycle()
+    val clockDrops by MeshDebug.clockDrops.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(
@@ -49,7 +52,13 @@ fun MeshDebugScreen() {
         Text("Group: ${group?.name ?: "none"}")
         Text("Permissions: ${if (granted) "all granted" else "MISSING"}")
         Text("Neighbours: ${stats.neighbours}")
-        Text("Sent: ${stats.sent}   Relayed: ${stats.relayed}   Dropped: ${stats.dropped}")
+        Text("Sent: ${stats.sent}   Relayed: ${stats.relayed}   Dropped: ${stats.dropped} (clock: $clockDrops)")
+        if (!Mesh.isLocationToggleOn(context)) {
+            Text(
+                "Location is OFF: turn it on in quick settings (Android 8-11 can't find phones without it)",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
 
         ToggleRow("Chain mode (force multi-hop)", chain) { AppState.chainMode.value = it }
         ToggleRow("Demo location (tap map)", mode == LocationMode.DEMO) {
@@ -64,7 +73,14 @@ fun MeshDebugScreen() {
             Button(onClick = { Mesh.joinTestGroup() }) { Text("Join TEST group") }
             Button(onClick = { Mesh.sendHello() }) { Text("Send hello") }
         }
-        OutlinedButton(onClick = { Mesh.restart(context) }) { Text("Restart mesh") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { Mesh.restart(context) }) { Text("Restart mesh") }
+            OutlinedButton(onClick = {
+                val pos = AppState.myPosition.value
+                if (pos == null) MeshLog.add("test MEET not sent: no position yet")
+                else MeshApi.dropMeetPoint(pos, "Test meet")
+            }) { Text("Send test MEET") }
+        }
 
         Text("Log", style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {

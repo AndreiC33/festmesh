@@ -25,14 +25,16 @@ import kotlin.random.Random
  *
  * On every packet received:
  *  1. unreadable or wrong version -> drop
- *  2. msgId seen in the last 10 min -> drop silently (duplicate via another path)
+ *  2. msgId seen in the last 20 min -> drop silently (duplicate via another path). 20 min = the
+ *     15 min age limit + 5 min clock slack, so a replay can't slip in after the cache forgets it.
  *  3. groupTag = my group -> decrypt with header as AAD (fail = tampered/forged -> drop, don't relay);
- *     timestamp window: drop if > 5 min in the future, or older than 15 min
- *     (MEET: kept until meetAt + 10 min instead); otherwise apply to AppState + emit events
+ *     timestamp window: drop if > 5 min in the future, or older than 15 min (LOC: 60 min, since
+ *     "last seen 25 min ago" is useful and an old LOC can't override a newer one);
+ *     otherwise apply to AppState + emit events. MEET -> automatic "seen" ACK back.
  *  4. ttl > 0 -> ttl - 1, hops + 1, forward to all neighbours except the sender after 0-200 ms jitter
  *     (other groups' packets are relayed too, without being able to read them)
- *  5. store-and-forward: latest LOC per sender + other packets for 10 min (MEET until meetAt + 10 min,
- *     max 12 h); the whole store is sent to every NEW neighbour
+ *  5. store-and-forward: latest LOC per sender + other packets for 10 min; the whole store is
+ *     sent to every NEW neighbour
  *
  * Hops shown in the UI = relays on the way + 1 (a direct neighbour is "1 hop").
  */
@@ -113,7 +115,8 @@ class Router(
                 return
             }
             if (!isFresh(body, now)) {
-                drop("stale ${body.type} (timestamp outside the allowed window)")
+                MeshDebug.clockDrops.update { it + 1 }
+                drop("clock: ${body.type} timestamp outside the allowed window")
                 return
             }
             if (body.senderId != Prefs.senderId()) apply(body, h)
@@ -135,10 +138,23 @@ class Router(
 
     private fun isFresh(b: PacketBody, now: Long): Boolean {
         if (b.timestamp > now + MAX_FUTURE_S) return false
-        return when (b.type) {
-            PacketType.MEET -> (b.meetAt ?: b.timestamp) + MEET_GRACE_S >= now
-            else -> b.timestamp >= now - MAX_AGE_S
+        val maxAge = if (b.type == PacketType.LOC) MAX_AGE_LOC_S else MAX_AGE_S
+        return b.timestamp >= now - maxAge
+    }
+
+    /** My answers to meet points: original MEET msgId -> "seen" / "coming". */
+    private val myAnswers = mutableMapOf<Long, String>()
+
+    /** Sends an ACK for a MEET (or SOS). "coming" is never downgraded to "seen". */
+    fun answer(refMsgId: Long, status: String) {
+        val current = myAnswers[refMsgId]
+        val newStatus = if (current == "coming") "coming" else status
+        myAnswers[refMsgId] = newStatus
+        val me = Prefs.senderId()
+        AppState.acks.update { all ->
+            all + (refMsgId to ((all[refMsgId] ?: emptyMap()) + (me to newStatus)))
         }
+        sendOwn(Mesh.body(PacketType.ACK, text = newStatus, refMsgId = refMsgId))
     }
 
     private fun apply(b: PacketBody, h: PacketHeader) {
@@ -183,18 +199,33 @@ class Router(
             PacketType.MEET -> {
                 val lat = b.lat ?: return
                 val lon = b.lon ?: return
-                if (AppState.meetPoints.value.any { it.msgId == h.msgId }) return
-                val point = MeetPoint(
-                    senderId = b.senderId,
-                    label = b.text ?: "Meet here",
-                    position = GeoPoint(lat, lon),
-                    timestamp = b.timestamp,
-                    msgId = h.msgId,
-                    meetAt = b.meetAt,
-                )
-                AppState.meetPoints.update { it + point }
-                AppState.events.tryEmit(MeshEvent.MeetReceived(name, point))
-                MeshLog.add("MEET from $name: ${point.label}")
+                val original = b.refMsgId ?: h.msgId   // a resend carries the first send's msgId
+                if (AppState.meetPoints.value.none { it.msgId == original }) {
+                    val point = MeetPoint(
+                        senderId = b.senderId,
+                        label = b.text ?: "Meet here",
+                        position = GeoPoint(lat, lon),
+                        timestamp = b.timestamp,
+                        msgId = original,
+                        meetAt = b.meetAt,
+                    )
+                    AppState.meetPoints.update { it + point }
+                    AppState.events.tryEmit(MeshEvent.MeetReceived(name, point))
+                    MeshLog.add("MEET from $name: ${point.label}")
+                }
+                // Answer every copy: a resend means the sender didn't get our earlier ACK.
+                scope.launch { answer(original, myAnswers[original] ?: "seen") }
+            }
+
+            PacketType.ACK -> {
+                val ref = b.refMsgId ?: return
+                val status = b.text ?: return
+                AppState.acks.update { all ->
+                    val forRef = all[ref] ?: emptyMap()
+                    if (forRef[b.senderId] == "coming" && status == "seen") all   // never downgrade
+                    else all + (ref to (forRef + (b.senderId to status)))
+                }
+                MeshLog.add("ACK from $name: $status")
             }
 
             PacketType.SOS -> {
@@ -215,10 +246,6 @@ class Router(
         if (body != null && type == PacketType.LOC) {
             key = "loc:${body.senderId}"          // only the latest position per friend
             expiresAt = now + STORE_S
-        } else if (body != null && type == PacketType.MEET) {
-            key = "id:${h.msgId}"
-            val until = (body.meetAt ?: body.timestamp) + MEET_GRACE_S
-            expiresAt = until.coerceIn(now + STORE_S, now + MEET_MAX_S)
         } else {
             key = "id:${h.msgId}"                 // includes other groups' packets we can't read
             expiresAt = now + STORE_S
@@ -258,13 +285,12 @@ class Router(
     private fun now() = System.currentTimeMillis() / 1000
 
     companion object {
-        private const val SEEN_MAX = 5_000
-        private const val SEEN_TTL_S = 600L
+        private const val SEEN_MAX = 20_000        // ~160 KB; every group's packets pass through
+        private const val SEEN_TTL_S = 1_200L      // >= MAX_AGE_S + MAX_FUTURE_S
         private const val STORE_S = 600L
         private const val STORE_MAX = 500
-        private const val MEET_GRACE_S = 600L
-        private const val MEET_MAX_S = 12 * 3600L
         private const val MAX_AGE_S = 900L
+        private const val MAX_AGE_LOC_S = 3_600L
         private const val MAX_FUTURE_S = 300L
         private const val RELAY_JITTER_MS = 200L
         private const val DEFAULT_COLOR = 0xFF9E9E9E

@@ -21,7 +21,7 @@ import java.nio.ByteBuffer
  *
  *   Body JSON keys (missing key = null):
  *     t type, s senderId, ts unix seconds, la / lo lat / lon, ac accuracy m, b battery %,
- *     tx text, n senderName, c senderColor (ARGB), m meetAt unix seconds
+ *     tx text, n senderName, c senderColor (ARGB), m meetAt unix seconds, r refMsgId
  *
  * JSON keeps the prototype easy to debug; a LOC packet is still ~150 B.
  */
@@ -87,6 +87,7 @@ object PacketCodec {
         b.senderName?.let { o.put("n", it) }
         b.senderColor?.let { o.put("c", it) }
         b.meetAt?.let { o.put("m", it) }
+        b.refMsgId?.let { o.put("r", it) }
         return o.toString().encodeToByteArray()
     }
 
@@ -105,6 +106,7 @@ object PacketCodec {
             senderName = if (o.has("n")) o.getString("n") else null,
             senderColor = if (o.has("c")) o.getLong("c") else null,
             meetAt = if (o.has("m")) o.getLong("m") else null,
+            refMsgId = if (o.has("r")) o.getLong("r") else null,
         )
     } catch (e: Exception) {
         null

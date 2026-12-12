@@ -24,8 +24,9 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            AppState.permissionsGranted.value = result.values.all { it }
             val missing = meshPermissions().filter { result[it] != true }
+            // "Granted" = what the mesh needs. Camera (QR) and notifications are asked for where used.
+            AppState.permissionsGranted.value = missing.isEmpty()
             if (missing.isEmpty()) {
                 ContextCompat.startForegroundService(this, Intent(this, MeshService::class.java))
             } else {

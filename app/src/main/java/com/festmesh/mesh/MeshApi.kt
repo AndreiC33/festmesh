@@ -47,10 +47,23 @@ object MeshApi {
     /** [meetAt] = unix seconds of the meeting (e.g. a set time from the line-up); null = now. */
     fun dropMeetPoint(position: GeoPoint, label: String, meetAt: Long?) {
         val l = label.trim().take(60).ifEmpty { "Meet here" }
-        val msgId = Mesh.send(Mesh.body(PacketType.MEET, position, text = l, meetAt = meetAt)) ?: Random.nextLong()
+        val msgId = Mesh.sendMeetWithResends(position, l, meetAt) ?: Random.nextLong()
         val me = AppState.me.value
         AppState.meetPoints.value = AppState.meetPoints.value +
             MeetPoint(me?.senderId ?: 0, l, position, now(), msgId = msgId, meetAt = meetAt)
+    }
+
+    /**
+     * Answers a meet point: [coming] = true -> "on my way", false -> "seen".
+     * ("seen" is also sent automatically when a MEET arrives.) [meetMsgId] = MeetPoint.msgId.
+     */
+    fun answerMeet(meetMsgId: Long, coming: Boolean) {
+        val router = Mesh.router
+        if (router == null) {
+            MeshLog.add("answer not sent: mesh not running")
+            return
+        }
+        router.answer(meetMsgId, if (coming) "coming" else "seen")
     }
 
     /** Sends my current position as SOS to the group. Needs a GPS (or demo) position. */
