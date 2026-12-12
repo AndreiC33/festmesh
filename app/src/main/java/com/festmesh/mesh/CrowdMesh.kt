@@ -10,6 +10,7 @@ import com.festmesh.model.PlaceCrowd
 import com.festmesh.state.AppState
 import com.festmesh.ui.model.Crowds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlin.math.ln
@@ -28,6 +29,8 @@ import kotlin.math.roundToInt
  *    estimate = HLL of (previous ∪ current), so counts don't drop when an epoch turns over.
  *  - Abuse: register values above MAX_RANK are ignored (impossible at festival scale), and every
  *    estimate is capped at 3x the place's typical capacity.
+ *  - Site total: zone index 255 (no landmark has it) is "on site": every counted phone adds itself
+ *    there too, wherever it is, so [siteTotal] counts the people between places as well.
  *
  * Wire (plaintext, its own first byte so the Router hands it here instead of decoding a packet):
  *   MAGIC u8 | epochCount u8 | per epoch: epoch u32 | zoneCount u8 |
@@ -39,6 +42,10 @@ object CrowdMesh {
     private const val PACKED = M * 6 / 8                       // 48 bytes
     private const val MAX_RANK = 20
     private const val EVERY_MS = 30_000L
+    private const val SITE_ZONE = 255
+
+    /** Estimated FestMesh phones on the whole site (previous ∪ current epoch); null = no data yet. */
+    val siteTotal = MutableStateFlow<Int?>(null)
 
     /** epoch -> zoneIndex -> registers */
     private val sketches = HashMap<Long, HashMap<Int, ByteArray>>()
@@ -88,13 +95,14 @@ object CrowdMesh {
 
     private fun addMyself(venue: Venue, epoch: Long) {
         if (AppState.liveSharing.value == LiveSharing.OFF) return
-        val pos = AppState.myPosition.value ?: return
-        val zone = venue.zoneOf(pos)?.let { venue.zoneIndex(it) } ?: return
-        if (zone !in 0..255) return
         if (epoch != myEpoch) { myEpoch = epoch; myId = rng.nextLong() }
         val h = mix(myId)
         val reg = ByteArray(M)
         reg[(h and (M - 1).toLong()).toInt()] = rank(h ushr 6).toByte()
+        merge(epoch, SITE_ZONE, reg)                          // on site, wherever I am
+        val pos = AppState.myPosition.value ?: return
+        val zone = venue.zoneOf(pos)?.let { venue.zoneIndex(it) } ?: return
+        if (zone !in 0 until SITE_ZONE) return
         merge(epoch, zone, reg)
     }
 
@@ -110,16 +118,22 @@ object CrowdMesh {
         if (any) lastMerged[zone] = System.currentTimeMillis() / 1000   // fresh data, even if it changed nothing
     }
 
+    private fun union(zone: Int, epoch: Long): ByteArray {
+        val u = ByteArray(M)
+        for (e in listOf(epoch - 1, epoch)) sketches[e]?.get(zone)?.let { r ->
+            for (j in 0 until M) if (r[j] > u[j]) u[j] = r[j]
+        }
+        return u
+    }
+
     private fun publish(venue: Venue, epoch: Long) {
+        siteTotal.value = estimate(union(SITE_ZONE, epoch)).takeIf { it > 0 }
         if (AppState.fakeFriends.value) return                // B's demo numbers own AppState.crowd then
-        val zones = (sketches[epoch - 1]?.keys.orEmpty() + sketches[epoch]?.keys.orEmpty())
+        val zones = (sketches[epoch - 1]?.keys.orEmpty() + sketches[epoch]?.keys.orEmpty()) - SITE_ZONE
         val out = HashMap<String, PlaceCrowd>()
         for (zone in zones) {
             val lm = venue.landmarks.getOrNull(zone) ?: continue
-            val union = ByteArray(M)
-            for (e in listOf(epoch - 1, epoch)) sketches[e]?.get(zone)?.let { r ->
-                for (j in 0 until M) if (r[j] > union[j]) union[j] = r[j]
-            }
+            val union = union(zone, epoch)
             val phones = minOf(estimate(union), 3 * Crowds.capacity(lm.type))
             if (phones > 0) out[lm.id] = PlaceCrowd(lm.id, phones, lastMerged[zone] ?: 0L)
         }

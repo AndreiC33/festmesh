@@ -1,6 +1,9 @@
 package com.festmesh.mesh
 
 import android.content.Context
+import com.festmesh.map.Venue
+import com.festmesh.map.zoneOf
+import com.festmesh.model.GeoPoint
 import com.festmesh.model.StaffServer
 import com.festmesh.state.AppState
 import kotlinx.coroutines.CoroutineScope
@@ -173,7 +176,12 @@ class StaffWebServer(private val context: Context) {
                     .put("battery", a.battery ?: JSONObject.NULL)
                     .put("timestamp", a.timestamp)
                     .put("hops", a.hops)
-                    .put("status", a.status.name),
+                    .put("status", a.status.name)
+                    // for the organiser dashboard (add-only)
+                    .put("placeId", placeOf(a.position) ?: JSONObject.NULL)
+                    .put("sentAt", Staff.sentAt[a.msgId] ?: a.timestamp)
+                    .put("receivedAt", Staff.receivedAt[a.msgId] ?: JSONObject.NULL)
+                    .put("comingAt", Staff.comingAt[a.msgId] ?: JSONObject.NULL),
             )
         }
         return JSONObject()
@@ -189,12 +197,16 @@ class StaffWebServer(private val context: Context) {
             .put("mesh", JSONObject().put("sent", stats.sent).put("relayed", stats.relayed).put("dropped", stats.dropped))
             .put("sos", sos)
             .put("crowd", crowdJson())
+            .put("siteTotal", CrowdMesh.siteTotal.value ?: JSONObject.NULL)
             .toString()
     }
 
+    /** The place an SOS counts towards (same zone rule as the crowd counts), or null between places. */
+    private fun placeOf(p: GeoPoint): String? = Venue.loadedOrNull()?.zoneOf(p)?.id
+
     /** Anonymous crowd per place (CrowdMesh), add-only for the control page / dashboard log. */
     private fun crowdJson(): JSONArray {
-        val venue = com.festmesh.map.Venue.loadedOrNull()
+        val venue = Venue.loadedOrNull()
         val arr = JSONArray()
         AppState.crowd.value.values.sortedByDescending { it.phones }.forEach { c ->
             arr.put(
@@ -209,7 +221,8 @@ class StaffWebServer(private val context: Context) {
     }
 
     private fun serveAsset(out: OutputStream, path: String) {
-        val rel = if (path == "/" || path.isEmpty()) "index.html" else path.removePrefix("/")
+        val rel = (if (path == "/" || path.isEmpty()) "index.html" else path.removePrefix("/"))
+            .let { if (it.endsWith("/")) it + "index.html" else it }      // /dashboard/ -> dashboard/index.html
         if (rel.split('/').any { it == ".." || it.isEmpty() }) {
             respond(out, 400, "text/plain", "bad path".encodeToByteArray())
             return

@@ -174,7 +174,7 @@ class Router(
         // "re-send" with someone else's msgId but its own key becomes a separate alert, it can't move
         // or take over the real one (and the real person's receipts keep their key).
         val original = opened.first.id
-        Staff.rememberReceived(original, opened.first)
+        Staff.rememberReceived(original, opened.first, body.timestamp)
         val name = body.senderName ?: "Someone"
         val pos = GeoPoint(lat, lon)
         val hopsAway = h.hops + 1
@@ -219,6 +219,7 @@ class Router(
             AppState.sosAlerts.update { list ->
                 list.map { if (it.msgId == sosId && it.status != SosStatus.COMING) it.copy(status = SosStatus.COMING) else it }
             }
+            Staff.noteComing(sosId)
             MeshLog.add("STAFF: ${body.senderName ?: "another staff phone"} is on the way")
             return
         }

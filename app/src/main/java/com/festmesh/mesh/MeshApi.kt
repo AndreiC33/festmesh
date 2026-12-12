@@ -93,6 +93,7 @@ object MeshApi {
             return
         }
         Staff.answered += msgId
+        Staff.noteComing(msgId)
         AppState.sosAlerts.update { list ->
             list.map { if (it.msgId == msgId) it.copy(status = SosStatus.COMING) else it }
         }
