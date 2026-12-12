@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,9 +88,13 @@ fun MeetSheet(onSent: (placeName: String) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Bp.Surface,
+        // Night Glass: a rounded glass sheet that floats a little above the screen edges.
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        shape = BpShapes.Sheet,
+        containerColor = Bp.GlassSheet,
         contentColor = Bp.Label,
         scrimColor = Bp.Bg.copy(alpha = 0.6f),
+        dragHandle = { BottomSheetDefaults.DragHandle(width = 40.dp, height = 5.dp, color = Bp.Label3) },
     ) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),

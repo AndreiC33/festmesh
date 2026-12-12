@@ -29,6 +29,15 @@ object Bp {
     val Magenta = Color(0xFFE24CF8)  // manual "I'm here" pins
 
     val OnAccent = Color(0xFF000000) // text on green / gold buttons
+
+    // Night Glass: dark panels that float over the map with a hairline white edge. Over the map
+    // they blur it (Haze, see Modifier.glass) with a GlassTintAlpha tint; where nothing can be
+    // blurred (other tabs, Android 11 and older) they are the nearly opaque Glass colour.
+    val Glass = Color(0xEB141514)      // floating cards, pills, tab bar (~92 %)
+    const val GlassTintAlpha = 0.72f   // dark tint over the blur: white text stays readable on sand
+    val GlassSheet = Color(0xF5141514) // bottom sheets (~96 %)
+    val GlassEdge = Color(0x21FFFFFF)  // 13 % white hairline around glass
+    val GlassFill = Color(0x12FFFFFF)  // 7 % white: chips, inputs, rows inside a panel or screen
 }
 
 /**

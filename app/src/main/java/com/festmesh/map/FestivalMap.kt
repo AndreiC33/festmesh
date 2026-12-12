@@ -1,5 +1,8 @@
 package com.festmesh.map
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
@@ -173,10 +176,17 @@ fun FestivalMap(
     val tapEmpty by rememberUpdatedState(onTapEmpty)
 
     val bubbleText = remember(measurer) { BubbleText(measurer) }
+    val placeNames = remember(measurer, density) { PlaceNameText(measurer, (130 * density.density).toInt()) }
     val friendHit = with(density) { 30f * this.density }
     val landmarkHit = with(density) { 24f * this.density }
 
-    Canvas(
+    // Three layers, each with its own graphicsLayer so it's recorded and redrawn on its own:
+    //  1. the map (background, bubbles, names): only redraws when the camera, selection or data change
+    //  2. the pulsing halos: the only part that animates every frame, and it's just two circles
+    //  3. people and pins on top
+    // (One Canvas for everything made the pulse redraw the whole map ~50 times a second, which kept
+    // the main thread busy and slowed the mesh, whose callbacks run on the same thread.)
+    Box(
         modifier
             .onSizeChanged { camera.onLayout(Size(it.width.toFloat(), it.height.toFloat()), Size(venue.mapWidth, venue.mapHeight)) }
             .pointerInput(Unit) {
@@ -198,6 +208,7 @@ fun FestivalMap(
                 }
             },
     ) {
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
         val dp = density.density
 
         // 1. Background, in world coordinates (zooms with the map).
@@ -242,7 +253,7 @@ fun FestivalMap(
                 if (lm.radius < 15f || lm.label == null) return@forEach
                 val r = lm.radius * camera.scale
                 if (r < 9 * dp) return@forEach
-                drawPlaceName(lm, camera.toScreen(lm.pixel), r, dp, measurer, labelRects)
+                drawPlaceName(lm, camera.toScreen(lm.pixel), r, dp, placeNames, labelRects)
             }
         }
         // Selected place: black ring (green would vanish on the lime map).
@@ -268,7 +279,19 @@ fun FestivalMap(
             if (spot == null || spot.position != m) drawSpotPin(camera.toScreen(venue.projection.toPixel(m)), Bp.Gold, dp, pulse = null, scale = 0.75f)
         }
 
-        if (me != null) drawMe(camera.toScreen(venue.projection.toPixel(me)), dp, pulse)
+    }
+
+    // 2. Pulsing halos: the only thing that moves every frame, so it gets a layer of its own.
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val dp = density.density
+        if (me != null) drawMeHalo(camera.toScreen(venue.projection.toPixel(me)), dp, pulse)
+        spot?.let { drawSpotHalo(camera.toScreen(venue.projection.toPixel(it.position)), spotColor(it.kind), dp, pulse) }
+    }
+
+    // 3. People and pins on top.
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val dp = density.density
+        if (me != null) drawMe(camera.toScreen(venue.projection.toPixel(me)), dp)
 
         // Stale pins underneath, fresh on top, the selected one above all.
         friends
@@ -279,15 +302,26 @@ fun FestivalMap(
             }
 
         // The highlighted spot goes on top of everything: it's what the user asked to see.
-        spot?.let {
-            val color = when (it.kind) {
-                MapSpot.Kind.MEET -> Bp.Gold
-                MapSpot.Kind.SOS -> Bp.Red
-                MapSpot.Kind.HERE -> Bp.Magenta
-            }
-            drawSpotPin(camera.toScreen(venue.projection.toPixel(it.position)), color, dp, pulse, scale = 1f)
-        }
+        spot?.let { drawSpotPin(camera.toScreen(venue.projection.toPixel(it.position)), spotColor(it.kind), dp, pulse = null, scale = 1f) }
     }
+    }
+}
+
+private fun spotColor(kind: MapSpot.Kind) = when (kind) {
+    MapSpot.Kind.MEET -> Bp.Gold
+    MapSpot.Kind.SOS -> Bp.Red
+    MapSpot.Kind.HERE -> Bp.Magenta
+}
+
+/** The growing, fading ring under a highlighted spot pin (layer 2). */
+private fun DrawScope.drawSpotHalo(p: Offset, color: Color, dp: Float, pulse: Float) {
+    drawCircle(color.copy(alpha = 0.5f * (1f - pulse)), (8f + 34f * pulse) * dp, p)
+    drawCircle(color, (8f + 34f * pulse) * dp, p, style = Stroke(width = 2f * dp), alpha = 1f - pulse)
+}
+
+/** The growing, fading glow under my dot (layer 2). */
+private fun DrawScope.drawMeHalo(p: Offset, dp: Float, pulse: Float) {
+    drawCircle(Bp.Green.copy(alpha = 0.45f * (1f - pulse)), (12f + 22f * pulse) * dp, p)
 }
 
 /** Map-app style pin in the people-pin style: black teardrop, ring and dot in [color], tip on the spot. */
@@ -379,9 +413,20 @@ private fun DrawScope.drawBubbleIcon(icon: String, p: Offset, r: Float, text: Bu
 private val PlaceNameInk = Color(0xFF3A0A36)
 
 /** Name under a big bubble ("NIBIRU ARENA"), map-style: dark text with a white halo, skipped if it would overlap. */
-private fun DrawScope.drawPlaceName(lm: Landmark, p: Offset, r: Float, dp: Float, measurer: TextMeasurer, taken: MutableList<Rect>) {
-    val style = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.3.sp)
-    val t = measurer.measure(lm.name.uppercase(), style.copy(color = PlaceNameInk), constraints = androidx.compose.ui.unit.Constraints(maxWidth = (130 * dp).toInt()))
+/**
+ * Place names laid out once and kept (the measurer's own cache holds only 8 texts, far fewer than
+ * the names on the map, so without this every name was laid out again on every frame).
+ */
+private class PlaceNameText(private val measurer: TextMeasurer, private val maxWidthPx: Int) {
+    private val cache = HashMap<String, TextLayoutResult>()
+    private val style = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.3.sp, color = PlaceNameInk)
+    fun layout(name: String): TextLayoutResult = cache.getOrPut(name) {
+        measurer.measure(name.uppercase(), style, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxWidthPx))
+    }
+}
+
+private fun DrawScope.drawPlaceName(lm: Landmark, p: Offset, r: Float, dp: Float, names: PlaceNameText, taken: MutableList<Rect>) {
+    val t = names.layout(lm.name)
     val topLeft = Offset(p.x - t.size.width / 2f, p.y + r + 3 * dp)
     // Starts just below its own bubble's box, so only OTHER bubbles and names can block it.
     val rect = Rect(topLeft, Size(t.size.width.toFloat(), t.size.height.toFloat())).inflate(1.5f * dp)
@@ -447,8 +492,7 @@ private fun DrawScope.drawTapArea(lm: Landmark, p: Offset, radius: Float, dp: Fl
 }
 
 /** Me: same style as friends (black disc, coloured ring) in green, plus a pulse. */
-private fun DrawScope.drawMe(p: Offset, dp: Float, pulse: Float) {
-    drawCircle(Bp.Green.copy(alpha = 0.45f * (1f - pulse)), (12f + 22f * pulse) * dp, p)
+private fun DrawScope.drawMe(p: Offset, dp: Float) {
     drawCircle(Color.Black, 12.5f * dp, p)
     drawCircle(Bp.Green, 10.5f * dp, p, style = Stroke(width = 3f * dp))
     drawCircle(Bp.Green, 4.5f * dp, p)

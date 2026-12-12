@@ -1,7 +1,11 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.ui.draw.clip
+import com.festmesh.ui.theme.ButtonTextSmall
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.alpha
+import com.festmesh.ui.model.Outbox
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.HorizontalDivider
 import com.festmesh.ui.components.PulseDot
 import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.background
@@ -101,6 +105,7 @@ fun ChatScreen() {
     val meets by AppState.meetPoints.collectAsStateWithLifecycle()
     val acks by AppState.acks.collectAsStateWithLifecycle()
     val sos by Alerts.sos.collectAsStateWithLifecycle()
+    val unsent by Outbox.unsent.collectAsStateWithLifecycle()
     val friends by AppState.friends.collectAsStateWithLifecycle()
     val me by AppState.me.collectAsStateWithLifecycle()
     val group by AppState.group.collectAsStateWithLifecycle()
@@ -130,7 +135,8 @@ fun ChatScreen() {
             .takeLast(SHOWN_MAX)
     }
     val list = rememberLazyListState()
-    LaunchedEffect(items.size) { if (items.isNotEmpty()) list.animateScrollToItem(items.lastIndex) }
+    // Keyed on the newest item, not the count: once the list is capped at SHOWN_MAX the count stops changing.
+    LaunchedEffect(items.lastOrNull()?.key) { if (items.isNotEmpty()) list.animateScrollToItem(items.lastIndex) }
 
     fun nameOf(id: Int): String = when (id) {
         myId -> "You"
@@ -144,14 +150,16 @@ fun ChatScreen() {
     Column(Modifier.fillMaxSize().background(Bp.Bg).imePadding()) {
         // Header: crew name, the crew's faces, and whether anything is in range right now.
         Row(
-            Modifier.fillMaxWidth().background(Bp.Surface).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+            Modifier.padding(12.dp).fillMaxWidth()
+                .background(Bp.GlassFill, BpShapes.Card).border(1.dp, Bp.GlassEdge, BpShapes.Card)
+                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     cleanText(group?.name ?: "No crew yet", 32),
-                    color = Bp.Label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1,
+                    color = Bp.Label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PulseDot(alive = stats.neighbours > 0, modifier = Modifier.size(8.dp))
@@ -170,13 +178,11 @@ fun ChatScreen() {
                 friends.values.sortedByDescending { it.timestamp }.take(4).forEachIndexed { i, f ->
                     FriendAvatar(
                         f.name, Color(f.colorArgb), size = 30.dp,
-                        modifier = Modifier.padding(start = (i * 20).dp).border(2.dp, Bp.Surface, CircleShape),
+                        modifier = Modifier.padding(start = (i * 20).dp).border(2.dp, Bp.Surface2, CircleShape),
                     )
                 }
             }
         }
-        HorizontalDivider(color = Bp.Edge)
-
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -186,7 +192,7 @@ fun ChatScreen() {
             if (items.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 64.dp, start = 32.dp, end = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(64.dp).background(Bp.Surface2, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(64.dp).background(Bp.GlassFill, CircleShape).border(1.dp, Bp.GlassEdge, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(FmIcons.Chat, contentDescription = null, tint = Bp.Green, modifier = Modifier.size(28.dp))
                         }
                         Spacer(Modifier.size(14.dp))
@@ -201,7 +207,10 @@ fun ChatScreen() {
             }
             items(items, key = { it.key }) { item ->
                 Box(Modifier.animateItem()) { when (item) {
-                    is Item.Msg -> MessageBubble(item.m, mine = item.m.senderId == myId, color = colorOf(item.m.senderId), now = now)
+                    is Item.Msg -> MessageBubble(
+                        item.m, mine = item.m.senderId == myId, color = colorOf(item.m.senderId), now = now,
+                        unsent = unsent[item.m.msgId], onRetry = { Outbox.retry(item.m) },
+                    )
                     is Item.Meet -> MeetCard(
                         p = item.p,
                         fromName = nameOf(item.p.senderId),
@@ -220,7 +229,7 @@ fun ChatScreen() {
 
         Composer(
             canMeet = myPos != null,
-            onSend = { MeshApi.sendMessage(it) },
+            onSend = { Outbox.send(it) },
             onMeet = { myPos?.let { pos -> MeshApi.dropMeetPoint(pos, meetLabel(venue, pos)) } },
             onMeetUp = { meetUp = true },
         )
@@ -249,7 +258,7 @@ private sealed interface Item {
 }
 
 @Composable
-private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long) {
+private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long, unsent: String? = null, onRetry: () -> Unit = {}) {
     val text = cleanText(m.text, 400)
     Row(
         Modifier.fillMaxWidth(),
@@ -264,18 +273,23 @@ private fun MessageBubble(m: ChatMessage, mine: Boolean, color: Color, now: Long
             Column(
                 Modifier
                     .widthIn(max = 280.dp)
+                    .then(if (unsent != null) Modifier.alpha(0.55f).clickable(role = Role.Button, onClick = onRetry) else Modifier)
                     .background(
                         if (mine) Bp.Green else Bp.Surface2,
-                        RoundedCornerShape(18.dp, 18.dp, if (mine) 4.dp else 18.dp, if (mine) 18.dp else 4.dp),
+                        RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp),
                     )
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 15.dp, vertical = 10.dp),
             ) {
                 if (!mine) Text(cleanText(m.senderName, 20), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(text, color = if (mine) Color.Black else Bp.Label, style = MaterialTheme.typography.bodyLarge)
             }
             Text(
-                if (mine) ageLabel(now, m.timestamp) else "${ageLabel(now, m.timestamp)} · ${hopsLabel(m.hops)}",
-                color = Bp.Label3, style = MaterialTheme.typography.labelSmall,
+                when {
+                    unsent != null -> "Not sent · $unsent · tap to retry"
+                    mine -> ageLabel(now, m.timestamp)
+                    else -> "${ageLabel(now, m.timestamp)} · ${hopsLabel(m.hops)}"
+                },
+                color = if (unsent != null) Bp.Red else Bp.Label3, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
@@ -301,8 +315,8 @@ private fun MeetCard(
 
     Column(
         Modifier.fillMaxWidth()
-            .background(Bp.Surface, BpShapes.Card)
-            .border(1.dp, Bp.Gold.copy(alpha = 0.6f), BpShapes.Card)
+            .background(Bp.Gold.copy(alpha = 0.08f), BpShapes.Card)
+            .border(1.dp, Bp.Gold.copy(alpha = 0.35f), BpShapes.Card)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -377,7 +391,7 @@ private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> U
     }
 
     Column(
-        Modifier.fillMaxWidth().background(Bp.Surface).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,8 +413,8 @@ private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> U
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Bp.Label,
                     unfocusedTextColor = Bp.Label,
-                    focusedContainerColor = Bp.Surface2,
-                    unfocusedContainerColor = Bp.Surface2,
+                    focusedContainerColor = Bp.GlassFill,
+                    unfocusedContainerColor = Bp.GlassFill,
                     focusedBorderColor = Bp.Green,
                     unfocusedBorderColor = Bp.Edge2,
                     focusedPlaceholderColor = Bp.Label3,
@@ -410,8 +424,8 @@ private fun Composer(canMeet: Boolean, onSend: (String) -> Unit, onMeet: () -> U
             )
             val canSend = text.isNotBlank()
             Box(
-                Modifier.size(48.dp)
-                    .background(if (canSend) Bp.Green else Bp.Surface2, CircleShape)
+                Modifier.size(52.dp)
+                    .background(if (canSend) Bp.Green else Bp.GlassFill, CircleShape)
                     .clickable(enabled = canSend) { send(text); text = "" },
                 contentAlignment = Alignment.Center,
             ) {
@@ -426,9 +440,11 @@ private fun QuickChip(text: String, color: Color, enabled: Boolean = true, onCli
     Text(
         text,
         color = if (enabled) color else Bp.Label3,
-        style = MaterialTheme.typography.labelLarge,
+        style = ButtonTextSmall,
         modifier = Modifier
-            .border(1.dp, if (enabled) color.copy(alpha = 0.5f) else Bp.Edge, BpShapes.Pill)
+            .clip(BpShapes.Pill)
+            .background(Bp.GlassFill)
+            .border(1.dp, if (enabled && color == Bp.Gold) color.copy(alpha = 0.6f) else Bp.Edge2, BpShapes.Pill)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )

@@ -85,12 +85,12 @@ object FakeFriends {
         while (venue == null) { delay(1_000); venue = Venue.loadedOrNull() }
         val demo = CrowdDemo(venue)
         val start = now()
-        Crowds.history.value = buildMap<String, MutableList<Crowds.Sample>> {
+        Crowds.backfill(buildMap<String, MutableList<Crowds.Sample>> {
             for (k in 20 downTo 1) {
                 val t = start - k * 180L
                 demo.at(t).forEach { (id, c) -> getOrPut(id) { mutableListOf() } += Crowds.Sample(t, c.phones) }
             }
-        }
+        })
         while (true) {
             AppState.crowd.value = demo.at(now())
             delay(30_000)
