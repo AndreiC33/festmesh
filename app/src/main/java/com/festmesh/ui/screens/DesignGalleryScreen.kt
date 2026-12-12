@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.LiveSharing
+import com.festmesh.state.AppState
 import com.festmesh.ui.components.BpCard
 import com.festmesh.ui.components.ColorSwatch
 import com.festmesh.ui.components.DisplayTitle
@@ -142,6 +143,11 @@ fun DesignGalleryScreen() {
                 )
             }
             sample.forEachIndexed { i, f -> FriendChip(f, now, onClick = {}, battery = listOf(82, 40, 9)[i]) }
+        }
+
+        Section("Testing") {
+            // Only clears it in memory: the saved profile comes back on the next app start.
+            PillButton("Replay onboarding", onClick = { AppState.me.value = null }, variant = PillVariant.QUIET)
         }
 
         Section("Cards") {

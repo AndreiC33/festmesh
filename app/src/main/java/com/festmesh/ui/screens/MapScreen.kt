@@ -1,39 +1,266 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.festmesh.map.FestivalMap
+import com.festmesh.map.Landmark
+import com.festmesh.map.MapSelection
+import com.festmesh.map.Venue
+import com.festmesh.map.distanceLabel
+import com.festmesh.map.distanceMeters
+import com.festmesh.map.rememberMapCamera
+import com.festmesh.model.Friend
+import com.festmesh.model.GeoPoint
+import com.festmesh.model.LocationMode
 import com.festmesh.state.AppState
+import com.festmesh.ui.components.BpCard
+import com.festmesh.ui.components.FriendAvatar
+import com.festmesh.ui.components.FriendChip
+import com.festmesh.ui.components.PillButton
+import com.festmesh.ui.components.PillSize
+import com.festmesh.ui.components.StatusPill
+import com.festmesh.ui.components.Tag
+import com.festmesh.ui.model.ageLabel
+import com.festmesh.ui.model.freshness
+import com.festmesh.ui.model.hopsLabel
+import com.festmesh.ui.model.rememberNowSeconds
+import com.festmesh.ui.theme.Bp
+import com.festmesh.ui.theme.BpShapes
+import kotlinx.coroutines.launch
 
 /**
- * TODO (app):
- *  - draw assets/festival_map.png on a Canvas (pinch-zoom + pan)
- *  - my dot + friends' pins via MapProjection.toPixel; fade pins to grey as they age;
- *    "2 min ago · 3 hops" label; different icon for isManual (tapped "I'm here")
- *  - tap -> bottom sheet with optional note + Share -> Router.sendOwn(HERE)
- *  - long-press -> drop a meeting point (MEET)
+ * Home screen: festival map with the crew on it.
+ *  - tap a pin / chip -> centre on that friend and show a card (age, hops, battery, distance)
+ *  - tap a landmark -> card with name + distance
+ *  - DEMO location mode (Mesh tab): tapping empty map moves "me"
+ *  - I'M HERE -> sheet with an optional note -> MeshApi.shareHere
  */
 @Composable
 fun MapScreen() {
-    val friends by AppState.friends.collectAsStateWithLifecycle()
-    val me by AppState.myPosition.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val venue = remember { runCatching { Venue.load(context) } }
+    venue.exceptionOrNull()?.let {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("Couldn't load venue.json: ${it.message}", color = Bp.Label2)
+        }
+        return
+    }
+    MapContent(venue.getOrThrow())
+}
 
-    Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Festival map goes here", style = MaterialTheme.typography.headlineSmall)
-        Text("Me: ${me ?: "no position yet"}")
-        friends.values.forEach { f ->
-            Text("${f.name}: ${"%.5f".format(f.position.lat)}, ${"%.5f".format(f.position.lon)} · ${f.hops} hops")
+@Composable
+private fun MapContent(venue: Venue) {
+    val friendsMap by AppState.friends.collectAsStateWithLifecycle()
+    val me by AppState.myPosition.collectAsStateWithLifecycle()
+    val stats by AppState.meshStats.collectAsStateWithLifecycle()
+    val mode by AppState.locationMode.collectAsStateWithLifecycle()
+    val now = rememberNowSeconds(tickMillis = 5_000)
+    val friends = friendsMap.values.toList()
+
+    val camera = rememberMapCamera()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var selection by remember { mutableStateOf<MapSelection?>(null) }
+    var showHere by rememberSaveable { mutableStateOf(false) }
+    var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
+
+    fun focus(geo: GeoPoint) = scope.launch { camera.animateTo(venue.projection.toPixel(geo)) }
+
+    Box(Modifier.fillMaxSize().background(Bp.Bg)) {
+        FestivalMap(
+            venue = venue,
+            friends = friends,
+            me = me,
+            nowSec = now,
+            selection = selection,
+            camera = camera,
+            onTapFriend = { selection = MapSelection.OfFriend(it.senderId) },
+            onTapLandmark = { selection = MapSelection.OfLandmark(it.id) },
+            onTapEmpty = { geo ->
+                selection = null
+                // CLAUDE.md: in DEMO mode the map screen writes myPosition from taps.
+                if (mode == LocationMode.DEMO) AppState.myPosition.value = geo
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Top: mesh status + demo hint
+        Column(
+            Modifier.align(Alignment.TopStart).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val n = stats.neighbours
+            StatusPill(
+                alive = n > 0,
+                text = if (n > 0) "Mesh · $n nearby · ${friends.size} in crew" else "Searching for phones…",
+            )
+            if (mode == LocationMode.DEMO) Tag("Demo · tap the map to move", color = Bp.Green)
+        }
+
+        // Right: jump to me (or the venue centre if there's no position yet)
+        RoundButton(
+            onClick = { focus(me ?: venue.center) },
+            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+        ) { Icon(Icons.Filled.LocationOn, contentDescription = "Centre on me", tint = Bp.Green) }
+
+        // Bottom: snackbar, selection card, friend chips, I'M HERE
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { data ->
+                Snackbar(data, containerColor = Bp.Surface3, contentColor = Bp.Label, shape = BpShapes.Card)
+            }
+
+            when (val s = selection) {
+                is MapSelection.OfFriend -> friendsMap[s.senderId]?.let { f ->
+                    FriendCard(f, me, now, onClose = { selection = null }, Modifier.padding(horizontal = 16.dp))
+                }
+                is MapSelection.OfLandmark -> venue.landmarks.firstOrNull { it.id == s.id }?.let { lm ->
+                    LandmarkCard(lm, me, onClose = { selection = null }, Modifier.padding(horizontal = 16.dp))
+                }
+                null -> Unit
+            }
+
+            if (friends.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Freshest first: the people you can actually find right now.
+                    items(friends.sortedByDescending { it.timestamp }, key = { it.senderId }) { f ->
+                        FriendChip(f, now, battery = f.battery, onClick = {
+                            selection = MapSelection.OfFriend(f.senderId)
+                            focus(f.position)
+                        })
+                    }
+                }
+            }
+
+            PillButton(
+                "I'm here",
+                onClick = { showHere = true },
+                icon = Icons.Filled.Place,
+                size = PillSize.L,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
         }
     }
+
+    if (showHere) {
+        HereSheet(
+            venue = venue,
+            me = me,
+            demoMode = mode == LocationMode.DEMO,
+            lastShareAt = lastShareAt,
+            onShared = {
+                lastShareAt = it
+                showHere = false
+                scope.launch { snackbar.showSnackbar("Shared with your crew. Phones pass it on as they come in range.") }
+            },
+            onDismiss = { showHere = false },
+        )
+    }
+}
+
+@Composable
+private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    BpCard(modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            FriendAvatar(f.name, Color(f.colorArgb), size = 44.dp, fresh = freshness(now, f.timestamp))
+            Column(Modifier.weight(1f)) {
+                Text(f.name, style = MaterialTheme.typography.titleLarge, color = Bp.Label)
+                val parts = listOfNotNull(
+                    (if (f.isManual) "shared " else "seen ") + ageLabel(now, f.timestamp),
+                    hopsLabel(f.hops),
+                    f.battery?.let { "$it% battery" },
+                )
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
+            }
+            CloseButton(onClose)
+        }
+        f.note?.let {
+            Text("“$it”", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic, color = Bp.Magenta)
+        }
+        if (me != null) {
+            Tag("${distanceLabel(distanceMeters(me, f.position))} from you")
+        }
+    }
+}
+
+@Composable
+private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    BpCard(modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(lm.type.glyph, style = MaterialTheme.typography.headlineMedium)
+            Column(Modifier.weight(1f)) {
+                Text(lm.name.uppercase(), style = MaterialTheme.typography.headlineSmall, color = Bp.Label)
+                if (me != null) {
+                    Text("${distanceLabel(distanceMeters(me, lm.position))} from you", style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
+                }
+            }
+            CloseButton(onClose)
+        }
+    }
+}
+
+@Composable
+private fun CloseButton(onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(Bp.Surface3).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Close, contentDescription = "Close", tint = Bp.Label2, modifier = Modifier.size(18.dp)) }
+}
+
+@Composable
+private fun RoundButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Bp.Surface.copy(alpha = 0.9f))
+            .border(1.dp, Bp.Edge2, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
