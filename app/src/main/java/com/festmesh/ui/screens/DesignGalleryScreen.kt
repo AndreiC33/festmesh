@@ -28,9 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.festmesh.map.MapDebug
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.LiveSharing
+import com.festmesh.state.AppState
 import com.festmesh.ui.components.BpCard
 import com.festmesh.ui.components.ColorSwatch
 import com.festmesh.ui.components.DisplayTitle
@@ -142,6 +144,17 @@ fun DesignGalleryScreen() {
                 )
             }
             sample.forEachIndexed { i, f -> FriendChip(f, now, onClick = {}, battery = listOf(82, 40, 9)[i]) }
+        }
+
+        Section("Testing") {
+            // Only clears it in memory: the saved profile comes back on the next app start.
+            PillButton("Replay onboarding", onClick = { AppState.me.value = null }, variant = PillVariant.QUIET)
+            // Outlines every venue.json landmark on the Map tab, to line them up with the printed markers.
+            PillButton(
+                if (MapDebug.showTapAreas) "Hide map tap areas" else "Show map tap areas",
+                onClick = { MapDebug.showTapAreas = !MapDebug.showTapAreas },
+                variant = if (MapDebug.showTapAreas) PillVariant.PRIMARY else PillVariant.QUIET,
+            )
         }
 
         Section("Cards") {
