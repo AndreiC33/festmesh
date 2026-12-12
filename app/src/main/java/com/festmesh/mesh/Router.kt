@@ -50,9 +50,12 @@ class Router(
     private val transport: MeshTransport,
     private val scope: CoroutineScope,
 ) {
-    /** priority = my crew's packets (I could read them) and staff SOS / receipts. */
-    private class Stored(val bytes: ByteArray, val expiresAt: Long, val priority: Boolean)
-    private val lastFlush = HashMap<String, Long>()   // endpoint -> when it last got our store
+    /** priority = my crew's packets (I could read them) and staff SOS / receipts. seq = store order. */
+    private class Stored(val bytes: ByteArray, val expiresAt: Long, val priority: Boolean, val seq: Long)
+    private var storeSeq = 0L
+    /** Phone (by name) -> store seq it has everything up to, and when. */
+    private class Flushed(val seq: Long, val at: Long)
+    private val lastFlush = LinkedHashMap<String, Flushed>()
 
     /** Re-inserting moves the entry to the end, so the cache always forgets the OLDEST first. */
     private fun markSeen(id: Long, at: Long) {
@@ -404,7 +407,7 @@ class Router(
         }
         store.remove(key)
         val priority = body != null || h.groupTag == StaffCrypto.SOS_TAG || h.groupTag == StaffCrypto.RECEIPT_TAG
-        store[key] = Stored(bytes, expiresAt, priority)
+        store[key] = Stored(bytes, expiresAt, priority, ++storeSeq)
         prune(now)
     }
 
@@ -414,21 +417,26 @@ class Router(
     }
 
     /**
-     * A new neighbour gets my crew's packets + staff SOS / receipts, and only the newest
-     * FOREIGN_FLUSH of other crews' packets (not the whole store: neighbours change every few
-     * seconds in a crowd). The same phone reconnecting within a minute gets nothing again.
+     * A neighbour that (re)connects gets only what it doesn't have yet: everything stored since our
+     * last flush to that phone (by name, so a new endpoint id after a reconnect still matches).
+     * A message sent during a short drop arrives as soon as the link is back; a phone we haven't
+     * flushed to for STORE_S gets the whole store again. Of that, my crew's packets and staff SOS /
+     * receipts all go; other crews' packets only the newest FOREIGN_FLUSH (neighbours change every
+     * few seconds in a crowd).
      */
     private fun flushStoreTo(endpoint: String) {
         val now = now()
         prune(now)
-        if (store.isEmpty()) return
-        if (now - (lastFlush[endpoint] ?: 0L) < FLUSH_COOLDOWN_S) return
-        lastFlush[endpoint] = now
-        if (lastFlush.size > 200) lastFlush.entries.removeAll { now - it.value > FLUSH_COOLDOWN_S }
-        val mine = store.values.filter { it.priority }
-        val foreign = store.values.filter { !it.priority }.takeLast(FOREIGN_FLUSH)
+        val who = transport.nameOf(endpoint) ?: endpoint
+        val prev = lastFlush.remove(who)?.takeIf { now - it.at < STORE_S }
+        lastFlush[who] = Flushed(storeSeq, now)
+        while (lastFlush.size > 500) lastFlush.remove(lastFlush.keys.first())
+        val fresh = store.values.filter { it.seq > (prev?.seq ?: 0L) }
+        if (fresh.isEmpty()) return
+        val mine = fresh.filter { it.priority }
+        val foreign = fresh.filter { !it.priority }.takeLast(FOREIGN_FLUSH)
         (mine + foreign).forEach { transport.sendTo(endpoint, it.bytes) }
-        MeshLog.add("sent ${mine.size} + ${foreign.size} stored packet(s) to a new neighbour")
+        MeshLog.add("sent ${mine.size} + ${foreign.size} stored packet(s) to ${who.substringBefore('#')}${if (prev != null) " (new since last time)" else ""}")
     }
 
     private fun tagOf(key: ByteArray): Int {
@@ -451,7 +459,6 @@ class Router(
     companion object {
         private const val SEEN_MAX = 50_000        // a few MB at most; every group's packets pass through
         private const val FOREIGN_FLUSH = 50
-        private const val FLUSH_COOLDOWN_S = 60L
         private const val SEEN_TTL_S = 1_200L      // >= MAX_AGE_S + MAX_FUTURE_S
         private const val STORE_S = 600L
         private const val STORE_MAX = 500

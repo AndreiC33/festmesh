@@ -23,4 +23,7 @@ interface MeshTransport {
 
     /** Chain mode changed: drop neighbours that aren't allowed, connect to ones that are. */
     fun applyChainMode()
+
+    /** The stable name behind an endpoint id (ids can change when a phone reconnects). */
+    fun nameOf(endpoint: String): String? = null
 }

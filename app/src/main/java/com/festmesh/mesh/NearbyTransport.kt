@@ -278,6 +278,8 @@ class NearbyTransport(context: Context) : MeshTransport {
             .addOnFailureListener { MeshLog.add("send failed: ${it.message}") }
     }
 
+    override fun nameOf(endpoint: String): String? = names[endpoint]
+
     override fun sendTo(endpoint: String, bytes: ByteArray) {
         if (endpoint !in _neighbours.value) return
         client.sendPayload(endpoint, Payload.fromBytes(bytes))
