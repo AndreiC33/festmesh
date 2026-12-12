@@ -1,5 +1,11 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
@@ -115,6 +121,7 @@ private fun MapContent(venue: Venue) {
     val snackbar = remember { SnackbarHostState() }
     var selection by remember { mutableStateOf<MapSelection?>(null) }
     var finding by remember { mutableStateOf<MapSelection?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var showHere by rememberSaveable { mutableStateOf(false) }
     var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
 
@@ -149,8 +156,8 @@ private fun MapContent(venue: Venue) {
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Top: mesh status + demo hint
-        Column(
+        // Top: mesh status + demo hint (hidden while the search is open)
+        if (!searching) Column(
             Modifier.align(Alignment.TopStart).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -162,11 +169,36 @@ private fun MapContent(venue: Venue) {
             if (mode == LocationMode.DEMO) Tag("Demo · tap the map to move", color = Bp.Green)
         }
 
-        // Right: jump to me (or the venue centre if there's no position yet)
-        RoundButton(
-            onClick = { focus(me ?: venue.center) },
-            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-        ) { Icon(Icons.Filled.LocationOn, contentDescription = "Centre on me", tint = Bp.Green) }
+        // Right: jump to me (or the venue centre if there's no position yet), and search.
+        // Search is a small round button until tapped, so it never covers the map for nothing.
+        if (!searching) Column(
+            Modifier.align(Alignment.TopEnd).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            RoundButton(onClick = { focus(me ?: venue.center) }) {
+                Icon(Icons.Filled.LocationOn, contentDescription = "Centre on me", tint = Bp.Green)
+            }
+            RoundButton(onClick = { selection = null; searching = true }) {
+                Icon(Icons.Filled.Search, contentDescription = "Search the map", tint = Bp.Label)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = searching,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+            modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+        ) {
+            MapSearchPanel(
+                venue = venue,
+                me = me,
+                friends = friends,
+                now = now,
+                onPickPlace = { lm -> selection = MapSelection.OfLandmark(lm.id); focus(lm.position) },
+                onPickFriend = { f -> selection = MapSelection.OfFriend(f.senderId); focus(f.position) },
+                onClose = { searching = false },
+            )
+        }
 
         // Bottom: snackbar, selection card, friend chips, I'M HERE
         Column(
