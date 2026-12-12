@@ -69,9 +69,9 @@ object Offers {
         val t = title.trim().take(40)
         if (t.isEmpty()) return null
         val tx = text.trim().take(140)
-        val pl = placeId?.trim()?.take(40)?.ifEmpty { null }
+        val pl = placeId?.trim()?.take(40)?.takeIf { it.isNotEmpty() && it != "null" }
         val r = if (pl == null) null else radiusM?.coerceIn(20, 1000)
-        val sp = sponsor?.trim()?.take(30)?.ifEmpty { null }
+        val sp = sponsor?.trim()?.take(30)?.takeIf { it.isNotEmpty() && it != "null" }
         val until = now + minutes.coerceIn(1, (MAX_VALID_S / 60).toInt()) * 60L
         val json = JSONObject()
             .put("k", kind.name).put("ti", t).put("tx", tx)

@@ -227,7 +227,9 @@ class StaffWebServer(private val context: Context) {
         while (read < len) { val n = input.read(body, read, len - read); if (n < 0) break; read += n }
         val o = try { JSONObject(body.decodeToString(0, read)) } catch (e: Exception) { null }
         val kind = o?.optString("kind", "OFFER")?.let { k -> com.festmesh.model.OfferKind.values().firstOrNull { it.name == k } }
-        val title = o?.optString("title", "")?.trim().orEmpty()
+        // JSON null must stay null (org.json's optString would turn it into the text "null")
+        fun JSONObject.str(k: String): String? = if (!has(k) || isNull(k)) null else optString(k, "").trim().ifEmpty { null }
+        val title = o?.str("title").orEmpty()
         if (o == null || kind == null || title.isEmpty()) { err(400, "need kind OFFER or NOTICE and a title"); return }
         val result: Pair<Int, String> = withContext(Dispatchers.Main) {
             when {
@@ -235,10 +237,10 @@ class StaffWebServer(private val context: Context) {
                 Offers.waitS() > 0 -> 429 to "wait ${Offers.waitS()} s between offers"
                 else -> {
                     val id = MeshApi.sendOffer(
-                        kind, title, o.optString("text", ""),
-                        placeId = o.optString("placeId", "").ifEmpty { null },
+                        kind, title, o.str("text").orEmpty(),
+                        placeId = o.str("placeId"),
                         radiusM = if (o.has("radiusM") && !o.isNull("radiusM")) o.optInt("radiusM") else null,
-                        sponsor = o.optString("sponsor", "").ifEmpty { null },
+                        sponsor = o.str("sponsor"),
                         minutes = o.optInt("minutes", 15),
                     )
                     if (id != null) 200 to id.toString() else 503 to "mesh not running"
