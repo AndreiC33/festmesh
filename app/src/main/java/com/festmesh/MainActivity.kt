@@ -6,13 +6,19 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.festmesh.mesh.MeshLog
 import com.festmesh.mesh.MeshService
 import com.festmesh.state.AppState
+import com.festmesh.state.Prefs
 import com.festmesh.ui.FestMeshApp
 import com.festmesh.ui.FestMeshTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -29,7 +35,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        permissionLauncher.launch(requiredPermissions())
+        enableEdgeToEdge()
+
+        // Restore who I am and my group, so the crew doesn't re-scan the QR after a restart.
+        Prefs.init(this)
+        if (AppState.me.value == null) AppState.me.value = Prefs.loadMe()
+        if (AppState.group.value == null) AppState.group.value = Prefs.loadGroup()
+
+        // Onboarding already done -> ask right away (no dialog if already granted).
+        // Otherwise onboarding explains the permissions first and then emits requestPermissions.
+        if (savedInstanceState == null && AppState.me.value != null) {
+            permissionLauncher.launch(requiredPermissions())
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppState.requestPermissions.collect { permissionLauncher.launch(requiredPermissions()) }
+            }
+        }
+
         setContent {
             FestMeshTheme {
                 FestMeshApp()

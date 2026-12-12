@@ -1,35 +1,272 @@
 package com.festmesh.mesh
 
+import com.festmesh.crypto.GroupCrypto
+import com.festmesh.model.ChatMessage
+import com.festmesh.model.Friend
+import com.festmesh.model.GeoPoint
+import com.festmesh.model.MeetPoint
+import com.festmesh.model.MeshEvent
+import com.festmesh.model.Packet
 import com.festmesh.model.PacketBody
+import com.festmesh.model.PacketHeader
+import com.festmesh.model.PacketType
+import com.festmesh.model.Ttl
+import com.festmesh.state.AppState
+import com.festmesh.state.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /**
- * Controlled flooding with TTL + seen-cache (plan doc, "Mesh relay rules").
+ * Controlled flooding with TTL + seen-cache. MAIN THREAD ONLY (Nearby callbacks,
+ * UI calls and location updates all arrive there).
  *
- * On every packet received from the transport:
- *  1. msgId already in seen-cache (LRU ~5,000 ids, 10 min expiry) -> drop
- *  2. add msgId to seen-cache
- *  3. groupTag matches my group -> decrypt, apply to AppState
- *     (newer timestamp wins for positions; AppState.events.tryEmit(...) for HERE / MEET / SOS)
- *  4. ttl > 0 -> ttl - 1, hops + 1, forward to all neighbours except the sender,
- *     after a random 0-200 ms delay
- *  5. store-and-forward: keep latest LOC per sender + unexpired HERE/MSG/MEET (10 min);
- *     send that queue to every NEW neighbour
+ * On every packet received:
+ *  1. unreadable or wrong version -> drop
+ *  2. msgId seen in the last 10 min -> drop silently (duplicate via another path)
+ *  3. groupTag = my group -> decrypt with header as AAD (fail = tampered/forged -> drop, don't relay);
+ *     timestamp window: drop if > 5 min in the future, or older than 15 min
+ *     (MEET: kept until meetAt + 10 min instead); otherwise apply to AppState + emit events
+ *  4. ttl > 0 -> ttl - 1, hops + 1, forward to all neighbours except the sender after 0-200 ms jitter
+ *     (other groups' packets are relayed too, without being able to read them)
+ *  5. store-and-forward: latest LOC per sender + other packets for 10 min (MEET until meetAt + 10 min,
+ *     max 12 h); the whole store is sent to every NEW neighbour
  *
- * Own location: every 30 s, or right away after moving > 15 m (only if live sharing is on).
- * HERE: max one per person every 10 s.
+ * Hops shown in the UI = relays on the way + 1 (a direct neighbour is "1 hop").
  */
-class Router(private val transport: MeshTransport) {
+class Router(
+    private val transport: MeshTransport,
+    private val scope: CoroutineScope,
+) {
+    private class Stored(val bytes: ByteArray, val expiresAt: Long)
+
+    /** msgId -> when first seen (unix s). Oldest entries fall out past SEEN_MAX. */
+    private val seen = object : LinkedHashMap<Long, Long>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Long>?): Boolean =
+            size > SEEN_MAX
+    }
+    private val store = LinkedHashMap<String, Stored>()
+    private var previousNeighbours: Set<String> = emptySet()
+    private var tagCache: Pair<ByteArray, Int>? = null
 
     fun start(myName: String) {
         transport.start(myName) { from, bytes -> onBytes(from, bytes) }
+        scope.launch {
+            transport.neighbours.collect { current ->
+                val added = current - previousNeighbours
+                previousNeighbours = current
+                added.forEach { flushStoreTo(it) }
+            }
+        }
     }
 
-    /** Called by the UI / location code to send something of ours. */
-    fun sendOwn(body: PacketBody) {
-        // TODO (mesh): encrypt with GroupCrypto, build header (new msgId, Ttl.forType), add to seen-cache, transport.send
+    /** Encrypts and floods one of our own packets. Returns its msgId, or null if not sent. */
+    fun sendOwn(body: PacketBody): Long? {
+        val group = AppState.group.value
+        if (group == null) {
+            MeshLog.add("not in a group: ${body.type} not sent")
+            return null
+        }
+        val msgId = Random.nextLong()
+        val header = PacketHeader(
+            version = PacketCodec.VERSION,
+            msgId = msgId,
+            ttl = Ttl.forType(body.type),
+            hops = 0,
+            groupTag = tagOf(group.key),
+        )
+        val encrypted = GroupCrypto.encrypt(group.key, PacketCodec.encodeBody(body), PacketCodec.aad(header))
+        val bytes = PacketCodec.toBytes(Packet(header, encrypted))
+        seen[msgId] = now()
+        remember(bytes, header, body)
+        transport.send(bytes)
+        AppState.meshStats.update { it.copy(sent = it.sent + 1) }
+        MeshLog.add("sent ${body.type} (${bytes.size} B) to ${transport.neighbours.value.size} neighbour(s)")
+        return msgId
     }
 
     private fun onBytes(from: String, bytes: ByteArray) {
-        // TODO (mesh): steps 1-5 above
+        val now = now()
+        val packet = PacketCodec.fromBytes(bytes)
+        if (packet == null || packet.header.version != PacketCodec.VERSION) {
+            drop("unreadable packet")
+            return
+        }
+        val h = packet.header
+
+        val firstSeen = seen[h.msgId]
+        if (firstSeen != null && now - firstSeen < SEEN_TTL_S) {
+            countDropped()
+            return
+        }
+        seen[h.msgId] = now
+
+        var body: PacketBody? = null
+        val group = AppState.group.value
+        if (group != null && h.groupTag == tagOf(group.key)) {
+            val plain = GroupCrypto.decrypt(group.key, packet.encryptedBody, PacketCodec.aad(h))
+            body = plain?.let { PacketCodec.decodeBody(it) }
+            if (body == null) {
+                drop("failed authentication (tampered or wrong key)")
+                return
+            }
+            if (!isFresh(body, now)) {
+                drop("stale ${body.type} (timestamp outside the allowed window)")
+                return
+            }
+            if (body.senderId != Prefs.senderId()) apply(body, h)
+        }
+
+        if (h.ttl > 0) {
+            val outHeader = h.copy(ttl = h.ttl - 1, hops = h.hops + 1)
+            val out = PacketCodec.withTtlHops(bytes, outHeader.ttl, outHeader.hops)
+            remember(out, outHeader, body)   // kept for phones that connect later, even if nobody else is here now
+            if (transport.neighbours.value.none { it != from }) return
+            scope.launch {
+                delay(Random.nextLong(0, RELAY_JITTER_MS))
+                if (transport.neighbours.value.none { it != from }) return@launch
+                transport.send(out, exceptEndpoint = from)
+                AppState.meshStats.update { it.copy(relayed = it.relayed + 1) }
+            }
+        }
+    }
+
+    private fun isFresh(b: PacketBody, now: Long): Boolean {
+        if (b.timestamp > now + MAX_FUTURE_S) return false
+        return when (b.type) {
+            PacketType.MEET -> (b.meetAt ?: b.timestamp) + MEET_GRACE_S >= now
+            else -> b.timestamp >= now - MAX_AGE_S
+        }
+    }
+
+    private fun apply(b: PacketBody, h: PacketHeader) {
+        val hopsAway = h.hops + 1
+        val name = b.senderName ?: "Friend"
+        val color = b.senderColor ?: DEFAULT_COLOR
+        when (b.type) {
+            PacketType.LOC, PacketType.HERE -> {
+                val lat = b.lat ?: return
+                val lon = b.lon ?: return
+                val existing = AppState.friends.value[b.senderId]
+                if (existing != null && existing.timestamp > b.timestamp) return
+                val isHere = b.type == PacketType.HERE
+                val friend = Friend(
+                    senderId = b.senderId,
+                    name = name,
+                    colorArgb = color,
+                    position = GeoPoint(lat, lon),
+                    timestamp = b.timestamp,
+                    hops = hopsAway,
+                    isManual = isHere,
+                    note = if (isHere) b.text else null,
+                    battery = b.battery,
+                    accuracyM = b.accuracyM,
+                )
+                AppState.friends.update { it + (b.senderId to friend) }
+                if (isHere) {
+                    AppState.events.tryEmit(MeshEvent.HereReceived(friend))
+                    MeshLog.add("$name is here ($hopsAway hop(s))")
+                }
+            }
+
+            PacketType.MSG -> {
+                val text = b.text ?: return
+                if (AppState.messages.value.any { it.msgId == h.msgId }) return
+                val msg = ChatMessage(b.senderId, name, text, b.timestamp, hopsAway, msgId = h.msgId)
+                AppState.messages.update { list -> (list + msg).sortedBy { it.timestamp } }
+                AppState.events.tryEmit(MeshEvent.MessageReceived(msg))
+                MeshLog.add("MSG from $name ($hopsAway hop(s)): $text")
+            }
+
+            PacketType.MEET -> {
+                val lat = b.lat ?: return
+                val lon = b.lon ?: return
+                if (AppState.meetPoints.value.any { it.msgId == h.msgId }) return
+                val point = MeetPoint(
+                    senderId = b.senderId,
+                    label = b.text ?: "Meet here",
+                    position = GeoPoint(lat, lon),
+                    timestamp = b.timestamp,
+                    msgId = h.msgId,
+                    meetAt = b.meetAt,
+                )
+                AppState.meetPoints.update { it + point }
+                AppState.events.tryEmit(MeshEvent.MeetReceived(name, point))
+                MeshLog.add("MEET from $name: ${point.label}")
+            }
+
+            PacketType.SOS -> {
+                val lat = b.lat ?: return
+                val lon = b.lon ?: return
+                AppState.events.tryEmit(MeshEvent.SosReceived(name, GeoPoint(lat, lon)))
+                MeshLog.add("SOS from $name ($hopsAway hop(s))")
+            }
+        }
+    }
+
+    private fun remember(bytes: ByteArray, h: PacketHeader, body: PacketBody?) {
+        if (h.ttl <= 0) return
+        val now = now()
+        val type = body?.type
+        val key: String
+        val expiresAt: Long
+        if (body != null && type == PacketType.LOC) {
+            key = "loc:${body.senderId}"          // only the latest position per friend
+            expiresAt = now + STORE_S
+        } else if (body != null && type == PacketType.MEET) {
+            key = "id:${h.msgId}"
+            val until = (body.meetAt ?: body.timestamp) + MEET_GRACE_S
+            expiresAt = until.coerceIn(now + STORE_S, now + MEET_MAX_S)
+        } else {
+            key = "id:${h.msgId}"                 // includes other groups' packets we can't read
+            expiresAt = now + STORE_S
+        }
+        store.remove(key)
+        store[key] = Stored(bytes, expiresAt)
+        prune(now)
+    }
+
+    private fun prune(now: Long) {
+        store.entries.removeAll { it.value.expiresAt < now }
+        while (store.size > STORE_MAX) store.remove(store.keys.first())
+    }
+
+    private fun flushStoreTo(endpoint: String) {
+        prune(now())
+        if (store.isEmpty()) return
+        store.values.forEach { transport.sendTo(endpoint, it.bytes) }
+        MeshLog.add("sent ${store.size} stored packet(s) to a new neighbour")
+    }
+
+    private fun tagOf(key: ByteArray): Int {
+        val cached = tagCache
+        if (cached != null && cached.first.contentEquals(key)) return cached.second
+        return GroupCrypto.groupTag(key).also { tagCache = key to it }
+    }
+
+    private fun drop(reason: String) {
+        countDropped()
+        MeshLog.add("dropped: $reason")
+    }
+
+    private fun countDropped() {
+        AppState.meshStats.update { it.copy(dropped = it.dropped + 1) }
+    }
+
+    private fun now() = System.currentTimeMillis() / 1000
+
+    companion object {
+        private const val SEEN_MAX = 5_000
+        private const val SEEN_TTL_S = 600L
+        private const val STORE_S = 600L
+        private const val STORE_MAX = 500
+        private const val MEET_GRACE_S = 600L
+        private const val MEET_MAX_S = 12 * 3600L
+        private const val MAX_AGE_S = 900L
+        private const val MAX_FUTURE_S = 300L
+        private const val RELAY_JITTER_MS = 200L
+        private const val DEFAULT_COLOR = 0xFF9E9E9E
     }
 }

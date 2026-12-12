@@ -36,6 +36,8 @@ fun MeshDebugScreen() {
     val fake by AppState.fakeFriends.collectAsStateWithLifecycle()
     val granted by AppState.permissionsGranted.collectAsStateWithLifecycle()
     val log by MeshLog.lines.collectAsStateWithLifecycle()
+    val group by AppState.group.collectAsStateWithLifecycle()
+    val me by AppState.me.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(
@@ -43,7 +45,8 @@ fun MeshDebugScreen() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Mesh", style = MaterialTheme.typography.headlineSmall)
-        Text("Me: ${Mesh.myEndpointName}")
+        Text("Me: ${me?.name ?: "no identity"} (${Mesh.myEndpointName})")
+        Text("Group: ${group?.name ?: "none"}")
         Text("Permissions: ${if (granted) "all granted" else "MISSING"}")
         Text("Neighbours: ${stats.neighbours}")
         Text("Sent: ${stats.sent}   Relayed: ${stats.relayed}   Dropped: ${stats.dropped}")
@@ -58,9 +61,10 @@ fun MeshDebugScreen() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { Mesh.joinTestGroup() }) { Text("Join TEST group") }
             Button(onClick = { Mesh.sendHello() }) { Text("Send hello") }
-            OutlinedButton(onClick = { Mesh.restart(context) }) { Text("Restart mesh") }
         }
+        OutlinedButton(onClick = { Mesh.restart(context) }) { Text("Restart mesh") }
 
         Text("Log", style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
