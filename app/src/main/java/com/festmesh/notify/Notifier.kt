@@ -71,6 +71,7 @@ object Notifier {
     private const val ACTION_COMING = "com.festmesh.action.MEET_COMING"
     private const val EXTRA_MEET_ID = "meet_id"
     private const val EXTRA_NOTIF_ID = "notif_id"
+    private const val EXTRA_SOS_ID = "sos_id"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var app: Context? = null
@@ -90,6 +91,7 @@ object Notifier {
             override fun onReceive(c: Context, i: Intent) {
                 val meetId = i.getLongExtra(EXTRA_MEET_ID, 0L)
                 if (meetId != 0L) MeshApi.answerMeet(meetId, coming = true)
+                if (i.hasExtra(EXTRA_SOS_ID)) MeshApi.answerSos(i.getLongExtra(EXTRA_SOS_ID, 0L))   // staff "On my way"
                 NotificationManagerCompat.from(c).cancel(i.getIntExtra(EXTRA_NOTIF_ID, 0))
             }
         }, IntentFilter(ACTION_COMING), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -156,6 +158,11 @@ object Notifier {
         val near = venue?.landmarks?.minByOrNull { distanceMeters(a.position, it.position) }
             ?.let { "${distanceLabel(distanceMeters(a.position, it.position))} from ${it.name}" }
         val id = idFor("staffsos:${a.msgId}")
+        val coming = PendingIntent.getBroadcast(
+            ctx, id,
+            Intent(ACTION_COMING).setPackage(ctx.packageName).putExtra(EXTRA_SOS_ID, a.msgId).putExtra(EXTRA_NOTIF_ID, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         notify(ctx, id, NotificationCompat.Builder(ctx, CH_STAFF)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(Color.parseColor("#FF453A"))
@@ -165,6 +172,7 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVibrate(longArrayOf(0, 600, 200, 600, 200, 600))
             .setContentIntent(PendingIntent.getActivity(ctx, id, launch(ctx).putExtra(EXTRA_OPEN, "staff"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .addAction(0, "On my way", coming)
             .setAutoCancel(true))
     }
 

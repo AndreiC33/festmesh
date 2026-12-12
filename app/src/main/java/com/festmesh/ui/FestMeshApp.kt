@@ -2,6 +2,7 @@ package com.festmesh.ui
 
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.screens.StaffScreen
+import com.festmesh.ui.components.StaffSosBanner
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -185,6 +186,8 @@ fun FestMeshApp() {
                     Tab.MESH -> MeshDebugScreen()
                     Tab.STAFF -> StaffScreen()
                 }
+                // Staff phone: open SOS on top of every other tab, with "On my way" on it.
+                if (t != Tab.STAFF) StaffSosBanner(onOpenDesk = { tab = Tab.STAFF })
             }
         }
     }
