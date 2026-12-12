@@ -154,7 +154,7 @@ fun GroupScreen() {
             // Header
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SectionLabel("Your crew")
-                DisplayTitle((group?.name ?: "…").uppercase())
+                DisplayTitle(group?.name ?: "…")
                 val n = friends.size + 1
                 Text(
                     if (n == 1) "Just you so far. Add the friends you came with." else "$n people · works with no signal",
@@ -274,11 +274,11 @@ fun GroupScreen() {
             },
             confirmButton = {
                 TextButton(onClick = { Crew.join(g); pendingJoin = null; toast("You joined ${g.name}") }) {
-                    Text("JOIN", color = Bp.Green, fontWeight = FontWeight.ExtraBold)
+                    Text("Join", color = Bp.Green, fontWeight = FontWeight.ExtraBold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingJoin = null }) { Text("CANCEL", color = Bp.Label2) }
+                TextButton(onClick = { pendingJoin = null }) { Text("Cancel", color = Bp.Label2) }
             },
         )
     }
@@ -299,10 +299,10 @@ fun GroupScreen() {
                 TextButton(onClick = {
                     pendingStaff = null
                     if (!MeshApi.joinStaff(qr)) toast("That staff code isn't valid")
-                }) { Text("YES", color = Bp.Green, fontWeight = FontWeight.ExtraBold) }
+                }) { Text("Yes", color = Bp.Green, fontWeight = FontWeight.ExtraBold) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingStaff = null }) { Text("CANCEL", color = Bp.Label2) }
+                TextButton(onClick = { pendingStaff = null }) { Text("Cancel", color = Bp.Label2) }
             },
         )
     }

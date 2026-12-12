@@ -76,9 +76,7 @@ fun FriendChip(friend: Friend, nowSec: Long, onClick: () -> Unit, modifier: Modi
     val fresh = freshness(nowSec, friend.timestamp)
     Row(
         modifier
-            .clip(BpShapes.Pill)
-            .background(Bp.Surface2)
-            .border(1.dp, Bp.Edge, BpShapes.Pill)
+            .glass(BpShapes.Pill, elevation = 6.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -104,6 +102,7 @@ fun Tag(text: String, color: Color = Bp.Label2, modifier: Modifier = Modifier) {
         text.uppercase(),
         modifier
             .clip(CircleShape)
+            .background(Bp.GlassFill)
             .border(1.dp, color.copy(alpha = 0.5f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         color = color,

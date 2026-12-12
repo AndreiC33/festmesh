@@ -23,13 +23,17 @@ private fun geist(w: Int) = Font(R.font.geist, FontWeight(w), variationSettings 
 
 val BodyFont: FontFamily = FontFamily(geist(400), geist(500), geist(600), geist(700), geist(800), geist(900))
 
-/** Display styles are meant for UPPERCASE text: call .uppercase() on the string (Compose has no text-transform). */
+/**
+ * Night Glass: headings are Geist in sentence case ("Meet up", "The Rollers"). Anton stays for big
+ * numbers and short shouts (display styles): call .uppercase() on those strings (Compose has no
+ * text-transform).
+ */
 val BpTypography = Typography(
     displayLarge = TextStyle(fontFamily = DisplayFont, fontSize = 56.sp, lineHeight = 58.sp, letterSpacing = 0.5.sp),
     displayMedium = TextStyle(fontFamily = DisplayFont, fontSize = 44.sp, lineHeight = 46.sp, letterSpacing = 0.5.sp),
-    headlineLarge = TextStyle(fontFamily = DisplayFont, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = 0.5.sp),
-    headlineMedium = TextStyle(fontFamily = DisplayFont, fontSize = 28.sp, lineHeight = 30.sp),
-    headlineSmall = TextStyle(fontFamily = DisplayFont, fontSize = 24.sp, lineHeight = 26.sp),
+    headlineLarge = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 36.sp),
+    headlineMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 31.sp),
+    headlineSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
 
     titleLarge = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
     titleMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 22.sp),
@@ -44,3 +48,7 @@ val BpTypography = Typography(
     labelMedium = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, letterSpacing = 0.6.sp),
     labelSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.4.sp),
 )
+
+/** Button labels, sentence case ("I'm here", "Take me there"). */
+val ButtonText = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
+val ButtonTextSmall = TextStyle(fontFamily = BodyFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)

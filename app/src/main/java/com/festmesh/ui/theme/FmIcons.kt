@@ -69,6 +69,13 @@ object FmIcons {
     val Spark = line("M12 3v4", "M12 17v4", "M3 12h4", "M17 12h4", "M5.6 5.6l2.8 2.8", "M15.6 15.6l2.8 2.8", "M18.4 5.6l-2.8 2.8", "M8.4 15.6l-2.8 2.8")
     val Dot = fill("M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z")
 
+    // Small printed map symbols (FestivalMap badges)
+    val Cash = line("M3 7h18v10H3z", "M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z", "M6 10v4", "M18 10v4")
+    val Atm = line("M3.5 6.5h17v11h-17z", "M3.5 10h17", "M7 14h4")
+    val Enter = line("M11 4h7.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H11", "M3.5 12H14.5", "M11 8.5 14.5 12 11 15.5")
+    val Heart = line("M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z")
+    val Ticket = line("M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z", "M14.5 7.5v1.5", "M14.5 11.25v1.5", "M14.5 15v1.5")
+
     private fun line(vararg paths: String): ImageVector = build(paths, stroke = true)
     private fun fill(vararg paths: String): ImageVector = build(paths, stroke = false)
 

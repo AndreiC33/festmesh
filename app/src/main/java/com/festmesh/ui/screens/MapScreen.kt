@@ -1,6 +1,11 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.components.glassSource
 import com.festmesh.ui.components.CrowdSection
+import com.festmesh.ui.components.LocalGlassHaze
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.layout.height
@@ -74,6 +79,10 @@ import com.festmesh.model.GeoPoint
 import com.festmesh.model.LocationMode
 import com.festmesh.state.AppState
 import com.festmesh.ui.components.BpCard
+import com.festmesh.ui.components.LocalTabBarSpace
+import com.festmesh.ui.components.glass
+import com.festmesh.ui.theme.ButtonText
+import androidx.compose.ui.draw.shadow
 import com.festmesh.ui.components.FriendAvatar
 import com.festmesh.ui.components.FriendChip
 import com.festmesh.ui.components.PillButton
@@ -125,6 +134,7 @@ private fun MapContent(venue: Venue) {
     LaunchedEffect(venue) { mapImage = MapRenderer.render(context, venue) }
 
     val camera = rememberMapCamera()
+    val mapHaze = remember { HazeState() }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var selection by remember { mutableStateOf<MapSelection?>(null) }
@@ -156,6 +166,8 @@ private fun MapContent(venue: Venue) {
         camera.animateTo(venue.projection.toPixel(req.position))
     }
 
+    // Glass panels over the map blur it (Modifier.glass). Only around the map: sheets are other windows.
+    CompositionLocalProvider(LocalGlassHaze provides mapHaze) {
     Box(Modifier.fillMaxSize().background(Bp.Bg)) {
         FestivalMap(
             venue = venue,
@@ -176,7 +188,7 @@ private fun MapContent(venue: Venue) {
                 // CLAUDE.md: in DEMO mode the map screen writes myPosition from taps.
                 if (mode == LocationMode.DEMO) AppState.myPosition.value = geo
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().glassSource(mapHaze),
         )
 
         // Top: mesh status + demo hint (hidden while the search is open)
@@ -195,15 +207,12 @@ private fun MapContent(venue: Venue) {
         // Right: jump to me (or the venue centre if there's no position yet), and search.
         // Search is a small round button until tapped, so it never covers the map for nothing.
         if (!searching) Column(
-            Modifier.align(Alignment.TopEnd).padding(16.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Bp.Surface.copy(alpha = 0.92f))
-                .border(1.dp, Bp.Edge2, RoundedCornerShape(24.dp)),
+            Modifier.align(Alignment.TopEnd).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ControlCell(onClick = { focus(me ?: venue.center) }) {
                 Icon(FmIcons.Locate, contentDescription = "Centre on me", tint = Bp.Green, modifier = Modifier.size(22.dp))
             }
-            Box(Modifier.size(width = 48.dp, height = 1.dp).background(Bp.Edge2))
             ControlCell(onClick = { selection = null; searching = true }) {
                 Icon(FmIcons.Search, contentDescription = "Search the map", tint = Bp.Label, modifier = Modifier.size(22.dp))
             }
@@ -212,9 +221,8 @@ private fun MapContent(venue: Venue) {
         // SOS: apart from the other controls and red, so it's easy to find and hard to hit by accident
         // (it only opens a sheet; sending needs a 3 s hold).
         if (!searching) Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 16.dp + 97.dp + 12.dp, end = 16.dp)
-                .size(48.dp).clip(CircleShape)
-                .background(Bp.Surface.copy(alpha = 0.92f)).border(1.5.dp, Bp.Red, CircleShape)
+            Modifier.align(Alignment.TopEnd).padding(top = 16.dp + 106.dp + 20.dp, end = 16.dp)
+                .size(48.dp).glass(CircleShape, edge = Bp.Red)
                 .clickable(role = Role.Button) { showSos = true },
             contentAlignment = Alignment.Center,
         ) {
@@ -240,11 +248,11 @@ private fun MapContent(venue: Venue) {
 
         // Bottom: snackbar, selection card, friend chips, I'M HERE
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = LocalTabBarSpace.current + 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { data ->
-                Snackbar(data, containerColor = Bp.Surface3, contentColor = Bp.Label, shape = BpShapes.Card)
+                Snackbar(data, containerColor = Bp.Glass, contentColor = Bp.Label, shape = BpShapes.Panel)
             }
 
             // My SOS, live: sent -> staff received -> help coming. Tap for details, x to hide.
@@ -256,9 +264,7 @@ private fun MapContent(venue: Venue) {
                 mySos?.let { s ->
                     Row(
                         Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                            .clip(BpShapes.Card)
-                            .background(Bp.Surface)
-                            .border(1.dp, if (s.status == SosStatus.COMING) Bp.Green else Bp.Red, BpShapes.Card)
+                            .glass(BpShapes.Panel, edge = if (s.status == SosStatus.COMING) Bp.Green else Bp.Red)
                             .clickable { showSos = true }
                             .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
                         verticalAlignment = Alignment.Top,
@@ -292,13 +298,14 @@ private fun MapContent(venue: Venue) {
 
             if (friends.isNotEmpty()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // First chip: plan a fair meet-up for the whole crew.
                     item(key = "meetup") {
                         Row(
                             Modifier.height(48.dp)
+                                .shadow(8.dp, BpShapes.Pill)
                                 .clip(BpShapes.Pill)
                                 .background(Bp.Gold)
                                 .clickable(role = Role.Button) { meetUp = true }
@@ -307,7 +314,7 @@ private fun MapContent(venue: Venue) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(FmIcons.Flag, contentDescription = null, tint = Bp.OnAccent, modifier = Modifier.size(18.dp))
-                            Text("MEET UP", color = Bp.OnAccent, style = MaterialTheme.typography.labelLarge)
+                            Text("Meet up", color = Bp.OnAccent, style = ButtonText)
                         }
                     }
                     // Freshest first: the people you can actually find right now.
@@ -325,9 +332,10 @@ private fun MapContent(venue: Venue) {
                 onClick = { showHere = true },
                 icon = FmIcons.Pin,
                 size = PillSize.L,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).shadow(12.dp, BpShapes.Pill),
             )
         }
+    }
     }
 
     // Full-screen compass towards the friend / place. Friend positions keep updating while open.
@@ -410,7 +418,7 @@ private fun MapContent(venue: Venue) {
 
 @Composable
 private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
-    BpCard(modifier.fillMaxWidth()) {
+    BpCard(modifier.fillMaxWidth(), floating = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             FriendAvatar(f.name, Color(f.colorArgb), size = 44.dp, fresh = freshness(now, f.timestamp))
             Column(Modifier.weight(1f)) {
@@ -437,12 +445,12 @@ private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit,
 
 @Composable
 private fun LandmarkCard(lm: Landmark, me: GeoPoint?, now: Long, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
-    BpCard(modifier.fillMaxWidth()) {
+    BpCard(modifier.fillMaxWidth(), floating = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             // Same bubble as on the map ("A", "12" in purple / pink), so the card and the map match.
             PlaceBadge(lm, size = 44.dp)
             Column(Modifier.weight(1f)) {
-                Text(lm.name.uppercase(), style = MaterialTheme.typography.headlineSmall, color = Bp.Label)
+                Text(lm.name, style = MaterialTheme.typography.headlineSmall, color = Bp.Label)
                 val parts = listOfNotNull(lm.type.label, me?.let { "${distanceLabel(distanceMeters(it, lm.position))} from you" })
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
             }
@@ -467,7 +475,7 @@ private fun spotColor(k: MapSpot.Kind): Color = when (k) {
 @Composable
 private fun SpotCard(sp: MapSpot, me: GeoPoint?, onClose: () -> Unit, onFind: () -> Unit, modifier: Modifier = Modifier) {
     val color = spotColor(sp.kind)
-    BpCard(modifier.fillMaxWidth()) {
+    BpCard(modifier.fillMaxWidth(), floating = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             SpotBadge(sp.kind, size = 44.dp)
             Column(Modifier.weight(1f)) {
@@ -490,14 +498,17 @@ private fun SpotCard(sp: MapSpot, me: GeoPoint?, onClose: () -> Unit, onFind: ()
 @Composable
 private fun CloseButton(onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Bp.Surface3).clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(FmIcons.Close, contentDescription = "Close", tint = Bp.Label2, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
 private fun ControlCell(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { content() }
+    Box(
+        Modifier.size(48.dp).glass(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable

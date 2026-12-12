@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.ui.components.glass
 import com.festmesh.ui.theme.FmIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -104,7 +105,7 @@ fun MapSearchPanel(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The field
         Row(
-            Modifier.fillMaxWidth().background(Bp.Surface, BpShapes.Pill).border(1.dp, Bp.Green.copy(alpha = 0.7f), BpShapes.Pill)
+            Modifier.fillMaxWidth().glass(BpShapes.Pill, edge = Bp.Green.copy(alpha = 0.7f))
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -149,8 +150,7 @@ fun MapSearchPanel(
                     color = if (on) Color.Black else Bp.Label,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier
-                        .background(if (on) Bp.Green else Bp.Surface.copy(alpha = 0.95f), BpShapes.Pill)
-                        .border(1.dp, if (on) Bp.Green else Bp.Edge2, BpShapes.Pill)
+                        .then(if (on) Modifier.background(Bp.Green, BpShapes.Pill) else Modifier.glass(BpShapes.Pill, elevation = 4.dp))
                         .clickable { query = ""; category = if (on) null else c; keyboard?.hide() }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
@@ -160,7 +160,7 @@ fun MapSearchPanel(
         // Results
         val any = friendHits.isNotEmpty() || placeHits.isNotEmpty()
         if (any || query.isNotBlank()) {
-            Box(Modifier.fillMaxWidth().background(Bp.Surface.copy(alpha = 0.97f), RoundedCornerShape(18.dp)).border(1.dp, Bp.Edge, RoundedCornerShape(18.dp))) {
+            Box(Modifier.fillMaxWidth().glass(BpShapes.Panel)) {
                 if (!any) {
                     Text(
                         "Nothing called \"${query.trim()}\". Try a number from the map (12), a letter (A) or a word like toilets.",

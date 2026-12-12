@@ -1,5 +1,12 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.festmesh.ui.theme.FmIcons
 import android.content.Context
 import android.location.LocationManager
@@ -176,13 +183,14 @@ private fun StepDots(step: Int) {
 @Composable
 private fun WelcomeStep() {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        MeshArt(Modifier.align(Alignment.CenterHorizontally))
         SectionLabel("FestMesh")
         Text(
             buildAnnotatedString {
-                append("FIND YOUR CREW.\n")
-                withStyle(SpanStyle(color = Bp.Green)) { append("NO SIGNAL NEEDED.") }
+                append("Find your crew.\n")
+                withStyle(SpanStyle(color = Bp.Green)) { append("No signal needed.") }
             },
-            style = MaterialTheme.typography.displayMedium,
+            style = HeroTitle,
             color = Bp.Label,
         )
         Text(
@@ -208,7 +216,7 @@ private fun ProfileStep(
     val focus = LocalFocusManager.current
     val color = Color(FriendPalette[colorIndex])
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Text("WHO ARE YOU?", style = MaterialTheme.typography.displayMedium, color = Bp.Label)
+        Text("Who are you?", style = HeroTitle, color = Bp.Label)
         Text(
             "Your name and colour show up on your friends' maps.",
             style = MaterialTheme.typography.bodyLarge,
@@ -280,10 +288,10 @@ private fun AccessStep(granted: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text(
             buildAnnotatedString {
-                append("SWITCH ON\n")
-                withStyle(SpanStyle(color = Bp.Green)) { append("THE MESH") }
+                append("Switch on\n")
+                withStyle(SpanStyle(color = Bp.Green)) { append("the mesh") }
             },
-            style = MaterialTheme.typography.displayMedium,
+            style = HeroTitle,
             color = Bp.Label,
         )
         Text(
@@ -346,13 +354,38 @@ private fun AccessRow(icon: ImageVector, title: String, why: String) {
 private fun IconBubble(icon: ImageVector) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(Bp.Surface2)
-            .border(1.dp, Bp.Edge, CircleShape),
+            .background(Bp.Green.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Bp.Green, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = Bp.Green, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Night Glass onboarding headline: big, extra-bold, sentence case. */
+private val HeroTitle
+    @Composable get() = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-0.5).sp)
+
+/** Phones as pins, passing messages along dashed links: what "mesh" means, in one picture. */
+@Composable
+private fun MeshArt(modifier: Modifier = Modifier) {
+    val nodes = listOf(
+        Offset(60f, 70f) to Bp.Green, Offset(170f, 30f) to Color(0xFF35D0FF), Offset(280f, 80f) to Color(0xFFFF9F43),
+        Offset(120f, 150f) to Color(0xFFA78BFA), Offset(240f, 160f) to Bp.Green,
+    )
+    val links = listOf(0 to 1, 1 to 2, 0 to 3, 1 to 3, 3 to 4, 2 to 4, 1 to 4)
+    Canvas(modifier.size(width = 300.dp, height = 168.dp).semantics { contentDescription = "Phones passing messages to each other" }) {
+        val k = size.width / 340f // drawn on a 340 x 190 grid
+        links.forEach { (a, b) ->
+            drawLine(Color.White.copy(alpha = 0.22f), nodes[a].first * k, nodes[b].first * k, strokeWidth = 1.5f * k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * k, 5f * k)))
+        }
+        nodes.forEachIndexed { i, (p, c) ->
+            val r = (if (i == 0) 18f else 14f) * k
+            drawCircle(Color.Black, r, p * k)
+            drawCircle(c, r, p * k, style = Stroke(width = 3.5f * k))
+            if (i == 0) drawCircle(c, 6f * k, p * k)
+        }
     }
 }
 

@@ -1,5 +1,20 @@
 package com.festmesh.ui
 
+import com.festmesh.ui.components.glassSource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.festmesh.ui.components.LocalTabBarSpace
+import com.festmesh.ui.components.glass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
+import com.festmesh.ui.theme.ButtonTextSmall
 import com.festmesh.model.SosStatus
 import com.festmesh.ui.screens.StaffScreen
 import android.app.Activity
@@ -21,11 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -34,11 +47,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -171,75 +182,103 @@ fun FestMeshApp() {
     val unread by Badges.unreadChat.collectAsStateWithLifecycle()
     LaunchedEffect(tab) { if (tab == Tab.CHAT) Badges.unreadChat.value = 0 }
 
-    Scaffold(
-        containerColor = Bp.Bg,
-        bottomBar = { TabBar(tabs, tab, onSelect = { tab = it }, chatBadge = unread, staffBadge = staffBadge) },
-    ) { padding ->
-        // Quick cross-fade between tabs instead of a hard cut.
-        Crossfade(tab, Modifier.padding(padding).fillMaxSize(), animationSpec = tween(180), label = "tab") { t ->
-            Box(Modifier.fillMaxSize()) {
-                when (t) {
-                    Tab.MAP -> MapScreen()
-                    Tab.CHAT -> ChatScreen()
-                    Tab.GROUP -> GroupScreen()
-                    Tab.MESH -> MeshDebugScreen()
-                    Tab.STAFF -> StaffScreen()
+    Scaffold(containerColor = Bp.Bg) { padding ->
+        // Night Glass: the tab bar floats over the content as a rounded glass strip. The map runs
+        // underneath it; every other tab stops just above it.
+        val navBar = padding.calculateBottomPadding()
+        val barSpace = navBar + TabBarGap + TabBarHeight + TabBarGap
+        val behindBar = remember { HazeState() } // the tab bar blurs whatever scrolls under it
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalTabBarSpace provides barSpace) {
+                // Quick cross-fade between tabs instead of a hard cut.
+                Crossfade(tab, Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize().glassSource(behindBar), animationSpec = tween(180), label = "tab") { t ->
+                    val below = PaddingValues(bottom = if (t == Tab.MAP) 0.dp else barSpace)
+                    // consumeWindowInsets: the keyboard padding inside a screen (chat) only adds what
+                    // the bar's space doesn't already cover.
+                    Box(Modifier.fillMaxSize().padding(below).consumeWindowInsets(below)) {
+                        when (t) {
+                            Tab.MAP -> MapScreen()
+                            Tab.CHAT -> ChatScreen()
+                            Tab.GROUP -> GroupScreen()
+                            Tab.MESH -> MeshDebugScreen()
+                            Tab.STAFF -> StaffScreen()
+                        }
+                    }
+                }
+            }
+            TabBar(
+                tabs, tab, onSelect = { tab = it }, chatBadge = unread, staffBadge = staffBadge, haze = behindBar,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = navBar + TabBarGap),
+            )
+        }
+    }
+}
+
+private val TabBarHeight = 64.dp
+private val TabBarGap = 12.dp
+
+/**
+ * Floating glass tab bar: the active tab is a green capsule with its icon and name, the others
+ * are a line icon with a small label. A dot on Chat when messages arrived while you were
+ * elsewhere, a red count on Staff for open SOS calls.
+ */
+@Composable
+private fun TabBar(tabs: List<Tab>, tab: Tab, onSelect: (Tab) -> Unit, chatBadge: Int, staffBadge: Int, haze: HazeState, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(TabBarHeight)
+            .glass(RoundedCornerShape(32.dp), elevation = 16.dp, haze = haze)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tabs.forEach { t ->
+            val on = t == tab
+            // The active tab widens to fit its capsule; the others share the rest.
+            val weight by animateFloatAsState(if (on) 1.9f else 1f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabWeight")
+            Box(
+                Modifier.weight(weight).fillMaxHeight()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) }
+                    .semantics { contentDescription = t.label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Crossfade(on, animationSpec = tween(160), label = "tabState") { active ->
+                    if (active) {
+                        Row(
+                            Modifier.height(44.dp).clip(BpShapes.Pill).background(Bp.Green).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(t.icon, contentDescription = null, tint = Bp.OnAccent, modifier = Modifier.size(20.dp))
+                            Text(t.label, color = Bp.OnAccent, style = ButtonTextSmall, maxLines = 1)
+                            if (t == Tab.STAFF && staffBadge > 0) StaffCount(staffBadge)
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box {
+                                Icon(t.icon, contentDescription = null, tint = Bp.Label2, modifier = Modifier.padding(horizontal = 6.dp).size(21.dp))
+                                if (t == Tab.CHAT && chatBadge > 0) {
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).size(9.dp)
+                                            .background(Bp.Green, CircleShape).border(1.5.dp, Bp.Surface, CircleShape),
+                                    )
+                                }
+                                // Open SOS calls: red count, shown on the active tab too.
+                                if (t == Tab.STAFF && staffBadge > 0) StaffCount(staffBadge, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp))
+                            }
+                            Text(t.label, color = Bp.Label2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * Compact tab bar: line icons, a small green pill behind the active one, and a dot on Chat when
- * messages arrived while you were elsewhere.
- */
 @Composable
-private fun TabBar(tabs: List<Tab>, tab: Tab, onSelect: (Tab) -> Unit, chatBadge: Int, staffBadge: Int) {
-    Column(Modifier.fillMaxWidth().background(Bp.Surface).navigationBarsPadding()) {
-        HorizontalDivider(color = Bp.Edge)
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEach { t ->
-                val on = t == tab
-                val pill by animateColorAsState(if (on) Bp.Green else Color.Transparent, tween(180), label = "pill")
-                val fg by animateColorAsState(if (on) Bp.OnAccent else Bp.Label3, tween(180), label = "fg")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(t) }
-                        .semantics { contentDescription = t.label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box {
-                        Box(
-                            Modifier.size(width = 52.dp, height = 30.dp).clip(BpShapes.Pill).background(pill),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(21.dp)) }
-                        if (t == Tab.CHAT && chatBadge > 0 && !on) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp).size(9.dp)
-                                    .background(Bp.Green, CircleShape).border(1.5.dp, Bp.Surface, CircleShape),
-                            )
-                        }
-                        // Open SOS calls: red count, shown even on the active tab.
-                        if (t == Tab.STAFF && staffBadge > 0) {
-                            Text(
-                                if (staffBadge > 9) "9+" else "$staffBadge",
-                                color = Color.White, style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp)
-                                    .background(Bp.Red, CircleShape).border(1.5.dp, Bp.Surface, CircleShape)
-                                    .padding(horizontal = 5.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        t.label,
-                        color = if (on) Bp.Label else Bp.Label3,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
-        }
-    }
+private fun StaffCount(n: Int, modifier: Modifier = Modifier) {
+    Text(
+        if (n > 9) "9+" else "$n",
+        color = Color.White, style = MaterialTheme.typography.labelSmall,
+        modifier = modifier.background(Bp.Red, CircleShape).border(1.5.dp, Bp.Surface, CircleShape).padding(horizontal = 5.dp),
+    )
 }

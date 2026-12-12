@@ -7,10 +7,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
+/** Night Glass: big, soft corners everywhere. */
 object BpShapes {
     val Pill = RoundedCornerShape(percent = 50)   // buttons, chips, status pills
-    val Card = RoundedCornerShape(18.dp)          // cards, sheets
-    val Small = RoundedCornerShape(12.dp)         // inputs, small tiles
+    val Card = RoundedCornerShape(24.dp)          // cards and lists on a screen
+    val Panel = RoundedCornerShape(28.dp)         // glass cards floating over the map
+    val Sheet = RoundedCornerShape(32.dp)         // bottom sheets (float with a small margin)
+    val Small = RoundedCornerShape(16.dp)         // inputs, small tiles
 }
 
 private val BpColorScheme = darkColorScheme(

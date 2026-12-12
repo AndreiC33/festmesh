@@ -39,12 +39,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.festmesh.ui.theme.Bp
 import com.festmesh.ui.theme.BpShapes
+import com.festmesh.ui.theme.ButtonText
+import com.festmesh.ui.theme.ButtonTextSmall
 import kotlinx.coroutines.launch
 
 enum class PillVariant { PRIMARY, QUIET, GOLD, DANGER }
 enum class PillSize(val height: Dp, val hPad: Dp) { S(36.dp, 16.dp), M(48.dp, 22.dp), L(60.dp, 28.dp) }
 
-/** The site's .bp-btn: fully rounded, uppercase, extra-bold label. */
+/** Fully rounded button with a bold sentence-case label (Night Glass). */
 @Composable
 fun PillButton(
     text: String,
@@ -57,7 +59,7 @@ fun PillButton(
 ) {
     val (bg, fg, edge) = when (variant) {
         PillVariant.PRIMARY -> Triple(Bp.Green, Bp.OnAccent, Color.Transparent)
-        PillVariant.QUIET -> Triple(Bp.Surface2, Bp.Label, Bp.Edge2)
+        PillVariant.QUIET -> Triple(Color(0x1FFFFFFF), Bp.Label, Bp.Edge2)
         PillVariant.GOLD -> Triple(Bp.Gold, Bp.OnAccent, Color.Transparent)
         PillVariant.DANGER -> Triple(Bp.Red.copy(alpha = 0.16f), Bp.Red, Bp.Red)
     }
@@ -75,9 +77,10 @@ fun PillButton(
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
         Text(
-            text.uppercase(),
+            text,
             color = fg,
-            style = if (size == PillSize.S) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            style = if (size == PillSize.S) ButtonTextSmall else ButtonText,
+            maxLines = 1,
         )
     }
 }
@@ -133,9 +136,9 @@ fun HoldToConfirmButton(
                 .background(color),
         )
         Text(
-            (if (progress.value > 0f) "Keep holding…" else text).uppercase(),
+            if (progress.value > 0f) "Keep holding…" else text,
             color = Bp.Label,
-            style = MaterialTheme.typography.labelLarge,
+            style = ButtonText,
         )
     }
 }
