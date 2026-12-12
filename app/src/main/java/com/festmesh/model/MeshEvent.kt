@@ -9,4 +9,5 @@ sealed interface MeshEvent {
     data class HereReceived(val friend: Friend) : MeshEvent
     data class MeetReceived(val fromName: String, val point: MeetPoint) : MeshEvent
     data class SosReceived(val fromName: String, val position: GeoPoint) : MeshEvent
+    data class MessageReceived(val message: ChatMessage) : MeshEvent
 }

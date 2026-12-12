@@ -23,6 +23,8 @@ data class Friend(
     val hops: Int,
     val isManual: Boolean, // true = tapped "I'm here", false = automatic GPS
     val note: String? = null,
+    val battery: Int? = null,
+    val accuracyM: Int? = null,
 )
 
 data class ChatMessage(
@@ -31,6 +33,7 @@ data class ChatMessage(
     val text: String,
     val timestamp: Long,
     val hops: Int,
+    val msgId: Long = 0,   // stable id: list keys, de-duplication, expiry
 )
 
 data class MeetPoint(
@@ -38,6 +41,8 @@ data class MeetPoint(
     val label: String,
     val position: GeoPoint,
     val timestamp: Long,
+    val msgId: Long = 0,
+    val meetAt: Long? = null, // unix seconds; null = "now"
 )
 
 data class MeshStats(

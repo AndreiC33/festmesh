@@ -17,7 +17,7 @@ Paths are relative to `app/src/main/java/com/festmesh/` unless they start with `
 | --- | --- |
 | **A – mesh** | `mesh/` (except `FakeFriends.kt`), `crypto/`, `location/`, `ui/screens/MeshDebugScreen.kt` (the Mesh tab), `MainActivity.kt`, `app/src/main/AndroidManifest.xml` |
 | **B – app + pitch** | `ui/` (except `screens/MeshDebugScreen.kt`), `map/`, `notify/`, `mesh/FakeFriends.kt`, `app/src/main/res/`, `app/src/main/assets/`, `simulator/`, `pitch/` |
-| **Shared contract** | `model/`, `state/AppState.kt`, the signatures in `mesh/MeshApi.kt`, `build.gradle.kts`, `app/build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `README.md`, `CLAUDE.md` |
+| **Shared contract** | `model/`, `state/` (`AppState.kt`, `Prefs.kt`), the signatures in `mesh/MeshApi.kt`, `build.gradle.kts`, `app/build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `README.md`, `CLAUDE.md` |
 
 - Only edit files your person owns.
 - Need something in the other person's files? Don't edit them. Tell your human what you need, and they ask the teammate.

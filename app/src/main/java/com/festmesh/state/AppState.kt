@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object AppState {
     val permissionsGranted = MutableStateFlow(false)
 
+    /** Onboarding (B) emits here when the user is ready; MainActivity (A) then asks for permissions. */
+    val requestPermissions = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     val me = MutableStateFlow<Me?>(null)
     val group = MutableStateFlow<Group?>(null)
 
@@ -34,6 +37,7 @@ object AppState {
 
     // Settings / debug
     val liveSharing = MutableStateFlow(LiveSharing.ON)
+    val liveSharingUntil = MutableStateFlow<Long?>(null)   // unix seconds, set when ONE_HOUR is picked
     val locationMode = MutableStateFlow(LocationMode.GPS)
     val chainMode = MutableStateFlow(false)       // only connect to allow-listed peers (demo multi-hop)
     val fakeFriends = MutableStateFlow(false)     // UI development without a second phone

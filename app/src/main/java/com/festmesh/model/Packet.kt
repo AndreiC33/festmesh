@@ -25,6 +25,9 @@ data class PacketBody(
     val accuracyM: Int? = null,
     val battery: Int? = null,
     val text: String? = null, // MSG text (max 140 B), HERE note (max 60 B), MEET label
+    val senderName: String? = null, // so receivers can label pins and messages
+    val senderColor: Long? = null,
+    val meetAt: Long? = null,       // MEET only: unix seconds; null = "now"
 )
 
 /** What actually travels: header in clear + AES-GCM(body). */
