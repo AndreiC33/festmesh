@@ -2,6 +2,7 @@ package com.festmesh.ui.model
 
 import android.content.Context
 import com.festmesh.model.Me
+import com.festmesh.notify.Notifier
 import com.festmesh.state.AppState
 import com.festmesh.state.Prefs
 
@@ -52,6 +53,7 @@ fun nameBytes(name: String): Int = name.toByteArray(Charsets.UTF_8).size
 object Session {
     fun load(context: Context) {
         Prefs.init(context)
+        Notifier.start(context) // once per process: keeps showing mesh notifications with the screen off
         if (AppState.me.value == null) AppState.me.value = Prefs.loadMe()
         if (AppState.group.value == null) AppState.group.value = Prefs.loadGroup()
     }

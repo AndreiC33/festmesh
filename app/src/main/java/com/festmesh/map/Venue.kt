@@ -83,6 +83,11 @@ data class Venue(
     val landmarks: List<Landmark>,
 ) {
     companion object {
+        @Volatile private var cache: Venue? = null
+
+        /** Loaded once per process (the chat and notifications need landmark names too). */
+        fun cached(context: Context): Venue = cache ?: load(context).also { cache = it }
+
         fun load(context: Context, file: String = "venue.json"): Venue {
             val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
             val map = root.getJSONObject("map")

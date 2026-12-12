@@ -66,6 +66,7 @@ import com.festmesh.ui.components.PillButton
 import com.festmesh.ui.components.PillSize
 import com.festmesh.ui.components.StatusPill
 import com.festmesh.ui.components.Tag
+import com.festmesh.ui.model.Nav
 import com.festmesh.ui.model.ageLabel
 import com.festmesh.ui.model.freshness
 import com.festmesh.ui.model.hopsLabel
@@ -115,6 +116,15 @@ private fun MapContent(venue: Venue) {
     var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
 
     fun focus(geo: GeoPoint) = scope.launch { camera.animateTo(venue.projection.toPixel(geo)) }
+
+    // "Show on map" from a notification or the chat: centre there once the map has its size.
+    val focusRequest by Nav.focus.collectAsStateWithLifecycle()
+    LaunchedEffect(focusRequest, camera.viewport) {
+        val at = focusRequest ?: return@LaunchedEffect
+        if (camera.viewport.width == 0f) return@LaunchedEffect
+        Nav.focus.value = null
+        camera.animateTo(venue.projection.toPixel(at))
+    }
 
     Box(Modifier.fillMaxSize().background(Bp.Bg)) {
         FestivalMap(

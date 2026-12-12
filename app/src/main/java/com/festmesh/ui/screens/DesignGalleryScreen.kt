@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.festmesh.map.MapDebug
+import com.festmesh.mesh.FakeFriends
 import com.festmesh.model.Friend
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.LiveSharing
@@ -155,6 +156,9 @@ fun DesignGalleryScreen() {
                 onClick = { MapDebug.showTapAreas = !MapDebug.showTapAreas },
                 variant = if (MapDebug.showTapAreas) PillVariant.PRIMARY else PillVariant.QUIET,
             )
+            // Fake crew: 2 messages, a meet request with answers, then an SOS (starts in 5 s,
+            // so you can leave the app and see the notifications).
+            PillButton("Play fake crew chat", onClick = { FakeFriends.playScript(5) }, variant = PillVariant.QUIET)
         }
 
         Section("Cards") {

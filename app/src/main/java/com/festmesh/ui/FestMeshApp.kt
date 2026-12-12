@@ -34,6 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.festmesh.state.AppState
 import com.festmesh.ui.model.Session
+import com.festmesh.model.GeoPoint
+import com.festmesh.ui.model.Nav
+import com.festmesh.notify.Notifier
 import com.festmesh.ui.screens.ChatScreen
 import com.festmesh.ui.screens.DesignGalleryScreen
 import com.festmesh.ui.screens.GroupScreen
@@ -77,6 +80,33 @@ fun FestMeshApp() {
     // done from our side so the two of us never edit the same file.
     LaunchedEffect(Unit) {
         context.findActivity()?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    // Notification taps: "open the chat" / "show this spot on the map". The intent carries the
+    // request; Nav carries it to the screens. Read once per intent, then cleared.
+    val activity = remember(context) { context.findActivity() }
+    LaunchedEffect(activity?.intent) {
+        val i = activity?.intent ?: return@LaunchedEffect
+        when (i.getStringExtra(Notifier.EXTRA_OPEN)) {
+            "chat" -> Nav.open.value = Nav.Target.CHAT
+            "map" -> {
+                if (i.hasExtra(Notifier.EXTRA_LAT)) {
+                    Nav.showOnMap(GeoPoint(i.getDoubleExtra(Notifier.EXTRA_LAT, 0.0), i.getDoubleExtra(Notifier.EXTRA_LON, 0.0)))
+                } else {
+                    Nav.open.value = Nav.Target.MAP
+                }
+            }
+        }
+        i.removeExtra(Notifier.EXTRA_OPEN)
+    }
+    val navRequest by Nav.open.collectAsStateWithLifecycle()
+    LaunchedEffect(navRequest) {
+        when (navRequest) {
+            Nav.Target.CHAT -> tab = Tab.CHAT
+            Nav.Target.MAP -> tab = Tab.MAP
+            null -> {}
+        }
+        Nav.open.value = null
     }
 
     if (me == null) {
