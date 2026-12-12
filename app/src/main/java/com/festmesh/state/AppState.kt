@@ -10,6 +10,9 @@ import com.festmesh.model.Me
 import com.festmesh.model.MeetPoint
 import com.festmesh.model.MeshEvent
 import com.festmesh.model.MeshStats
+import com.festmesh.model.MySos
+import com.festmesh.model.SosAlert
+import com.festmesh.model.StaffServer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -32,11 +35,17 @@ object AppState {
     val messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val meetPoints = MutableStateFlow<List<MeetPoint>>(emptyList())
 
-    /** MEET (or SOS) answers: refMsgId -> (senderId -> "seen" / "coming"). Filled by the Router. */
+    /** MEET answers: refMsgId -> (senderId -> AckStatus.SEEN / AckStatus.COMING). Filled by the Router. */
     val acks = MutableStateFlow<Map<Long, Map<Int, String>>>(emptyMap())
 
     /** One-off events (HERE / MEET / SOS received). Router emits with tryEmit, Notifier collects. */
     val events = MutableSharedFlow<MeshEvent>(extraBufferCapacity = 64)
+
+    // Staff / SOS (see model/Sos.kt)
+    val mySos = MutableStateFlow<MySos?>(null)                     // my latest SOS and its receipt
+    val staffMode = MutableStateFlow(false)                        // true after MeshApi.joinStaff()
+    val sosAlerts = MutableStateFlow<List<SosAlert>>(emptyList())  // staff phones only, newest first
+    val staffServer = MutableStateFlow<StaffServer?>(null)         // non-null while the web server runs
 
     // Settings / debug
     val liveSharing = MutableStateFlow(LiveSharing.ON)

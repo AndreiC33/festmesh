@@ -1,5 +1,6 @@
 package com.festmesh.mesh
 
+import com.festmesh.model.AckStatus
 import com.festmesh.model.ChatMessage
 import com.festmesh.model.GeoPoint
 import com.festmesh.model.MeetPoint
@@ -63,10 +64,13 @@ object MeshApi {
             MeshLog.add("answer not sent: mesh not running")
             return
         }
-        router.answer(meetMsgId, if (coming) "coming" else "seen")
+        router.answer(meetMsgId, if (coming) AckStatus.COMING else AckStatus.SEEN)
     }
 
-    /** Sends my current position as SOS to the group. Needs a GPS (or demo) position. */
+    /**
+     * Sends my current position as SOS to my crew and to festival staff. Needs a GPS (or demo) position.
+     * AppState.mySos follows it: SENT -> DELIVERED -> COMING. (Staff part: coming in A's next commit.)
+     */
     fun sendSos() {
         val pos = AppState.myPosition.value
         if (pos == null) {
@@ -74,6 +78,42 @@ object MeshApi {
             return
         }
         Mesh.send(Mesh.body(PacketType.SOS, pos))
+    }
+
+    /**
+     * Staff phone: tap "On my way" for an SOS. [msgId] = SosAlert.msgId.
+     * Sends the COMING receipt to the person who asked for help.
+     */
+    fun answerSos(msgId: Long) {
+        // TEMP until A's staff commit: update locally only.
+        AppState.sosAlerts.value = AppState.sosAlerts.value.map {
+            if (it.msgId == msgId) it.copy(status = com.festmesh.model.SosStatus.COMING) else it
+        }
+        MeshLog.add("answerSos: local only for now")
+    }
+
+    /**
+     * Turns this phone into a staff phone from the staff QR text (festmesh://staff?k=...).
+     * Returns false if the text isn't a valid staff QR. Starts the web server (AppState.staffServer).
+     */
+    fun joinStaff(qrText: String): Boolean {
+        // TEMP until A's staff commit: accept the link shape so the staff screen can be built.
+        if (!qrText.startsWith("festmesh://staff")) return false
+        AppState.staffMode.value = true
+        AppState.staffServer.value = StaffServerStub.make()
+        MeshLog.add("joinStaff: stub (no key / server yet)")
+        return true
+    }
+
+    /** Back to a normal phone: forgets the staff key, stops the server, clears sosAlerts. */
+    fun leaveStaff() {
+        AppState.staffMode.value = false
+        AppState.staffServer.value = null
+        AppState.sosAlerts.value = emptyList()
+    }
+
+    private object StaffServerStub {
+        fun make() = com.festmesh.model.StaffServer(url = null, pairCode = (100000..999999).random().toString())
     }
 
     private fun now() = System.currentTimeMillis() / 1000
