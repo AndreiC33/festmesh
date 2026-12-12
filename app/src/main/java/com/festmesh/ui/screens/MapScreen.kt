@@ -1,5 +1,6 @@
 package com.festmesh.ui.screens
 
+import com.festmesh.model.SosStatus
 import com.festmesh.ui.theme.FmIcons
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +136,9 @@ private fun MapContent(venue: Venue) {
     // Meet points from the last 2 hours stay on the map as small gold pins.
     val meetSpots = remember(meets, now / 60) { meets.filter { now - (it.meetAt ?: it.timestamp) < 7_200 }.map { it.position } }
     var showHere by rememberSaveable { mutableStateOf(false) }
+    var showSos by rememberSaveable { mutableStateOf(false) }
+    val mySos by AppState.mySos.collectAsStateWithLifecycle()
+    var hiddenSos by rememberSaveable { mutableStateOf(0L) } // msgId of an SOS card the user closed
     var lastShareAt by rememberSaveable { mutableLongStateOf(0L) }
 
     fun focus(geo: GeoPoint) = scope.launch { camera.animateTo(venue.projection.toPixel(geo)) }
@@ -204,6 +208,18 @@ private fun MapContent(venue: Venue) {
             }
         }
 
+        // SOS: apart from the other controls and red, so it's easy to find and hard to hit by accident
+        // (it only opens a sheet; sending needs a 3 s hold).
+        if (!searching) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 16.dp + 97.dp + 12.dp, end = 16.dp)
+                .size(48.dp).clip(CircleShape)
+                .background(Bp.Surface.copy(alpha = 0.92f)).border(1.5.dp, Bp.Red, CircleShape)
+                .clickable(role = Role.Button) { showSos = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("SOS", color = Bp.Red, style = MaterialTheme.typography.labelMedium)
+        }
+
         AnimatedVisibility(
             visible = searching,
             enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
@@ -228,6 +244,28 @@ private fun MapContent(venue: Venue) {
         ) {
             SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { data ->
                 Snackbar(data, containerColor = Bp.Surface3, contentColor = Bp.Label, shape = BpShapes.Card)
+            }
+
+            // My SOS, live: sent -> staff received -> help coming. Tap for details, x to hide.
+            AnimatedVisibility(
+                visible = mySos?.let { it.isActive(now) && it.msgId != hiddenSos } == true,
+                enter = slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220)),
+                exit = fadeOut(tween(150)),
+            ) {
+                mySos?.let { s ->
+                    Row(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                            .clip(BpShapes.Card)
+                            .background(Bp.Surface)
+                            .border(1.dp, if (s.status == SosStatus.COMING) Bp.Green else Bp.Red, BpShapes.Card)
+                            .clickable { showSos = true }
+                            .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        SosProgress(s, Modifier.weight(1f))
+                        CloseButton(onClick = { hiddenSos = s.msgId })
+                    }
+                }
             }
 
             // Cards slide up and fade instead of popping in; switching between two cards cross-fades.
@@ -347,6 +385,10 @@ private fun MapContent(venue: Venue) {
             },
             onDismiss = { meetUp = false },
         )
+    }
+
+    if (showSos) {
+        SosSheet(venue = venue, me = me, demoMode = mode == LocationMode.DEMO, onDismiss = { showSos = false })
     }
 
     if (showHere) {

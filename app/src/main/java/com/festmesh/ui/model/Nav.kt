@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  *  - the chat says when it's on screen, so message notifications aren't shown on top of it
  */
 object Nav {
-    enum class Target { MAP, CHAT }
+    enum class Target { MAP, CHAT, STAFF }
 
     /** Tab to switch to; the app shell consumes it (sets it back to null). */
     val open = MutableStateFlow<Target?>(null)

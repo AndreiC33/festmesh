@@ -1,5 +1,7 @@
 package com.festmesh.ui
 
+import com.festmesh.model.SosStatus
+import com.festmesh.ui.screens.StaffScreen
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -84,6 +86,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     CHAT("Chat", FmIcons.Chat),
     GROUP("Crew", FmIcons.Crew),
     MESH("Mesh", FmIcons.Mesh),
+    STAFF("Staff", FmIcons.Shield), // only shown while this is a staff phone
 }
 
 @Composable
@@ -119,6 +122,7 @@ fun FestMeshApp() {
         val i = activity?.intent ?: return@LaunchedEffect
         when (i.getStringExtra(Notifier.EXTRA_OPEN)) {
             "chat" -> Nav.open.value = Nav.Target.CHAT
+            "staff" -> Nav.open.value = Nav.Target.STAFF
             "map" -> {
                 if (i.hasExtra(Notifier.EXTRA_LAT)) {
                     // Our own PendingIntent (immutable), but still treat the strings as display text only.
@@ -140,6 +144,7 @@ fun FestMeshApp() {
         when (navRequest) {
             Nav.Target.CHAT -> tab = Tab.CHAT
             Nav.Target.MAP -> tab = Tab.MAP
+            Nav.Target.STAFF -> if (AppState.staffMode.value) tab = Tab.STAFF
             null -> {}
         }
         Nav.open.value = null
@@ -151,12 +156,24 @@ fun FestMeshApp() {
         return
     }
 
+    // Staff mode: the Staff tab appears; open it when the phone becomes staff, leave it when it stops.
+    val staff by AppState.staffMode.collectAsStateWithLifecycle()
+    var wasStaff by rememberSaveable { mutableStateOf(staff) }
+    LaunchedEffect(staff) {
+        if (staff && !wasStaff) tab = Tab.STAFF
+        if (!staff && tab == Tab.STAFF) tab = Tab.GROUP
+        wasStaff = staff
+    }
+    val openSos by AppState.sosAlerts.collectAsStateWithLifecycle()
+    val staffBadge = if (staff) openSos.count { it.status != SosStatus.COMING } else 0
+    val tabs = Tab.entries.filter { it != Tab.STAFF || staff }
+
     val unread by Badges.unreadChat.collectAsStateWithLifecycle()
     LaunchedEffect(tab) { if (tab == Tab.CHAT) Badges.unreadChat.value = 0 }
 
     Scaffold(
         containerColor = Bp.Bg,
-        bottomBar = { TabBar(tab, onSelect = { tab = it }, chatBadge = unread) },
+        bottomBar = { TabBar(tabs, tab, onSelect = { tab = it }, chatBadge = unread, staffBadge = staffBadge) },
     ) { padding ->
         // Quick cross-fade between tabs instead of a hard cut.
         Crossfade(tab, Modifier.padding(padding).fillMaxSize(), animationSpec = tween(180), label = "tab") { t ->
@@ -166,6 +183,7 @@ fun FestMeshApp() {
                     Tab.CHAT -> ChatScreen()
                     Tab.GROUP -> GroupScreen()
                     Tab.MESH -> MeshDebugScreen()
+                    Tab.STAFF -> StaffScreen()
                 }
             }
         }
@@ -177,11 +195,11 @@ fun FestMeshApp() {
  * messages arrived while you were elsewhere.
  */
 @Composable
-private fun TabBar(tab: Tab, onSelect: (Tab) -> Unit, chatBadge: Int) {
+private fun TabBar(tabs: List<Tab>, tab: Tab, onSelect: (Tab) -> Unit, chatBadge: Int, staffBadge: Int) {
     Column(Modifier.fillMaxWidth().background(Bp.Surface).navigationBarsPadding()) {
         HorizontalDivider(color = Bp.Edge)
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tab.entries.forEach { t ->
+            tabs.forEach { t ->
                 val on = t == tab
                 val pill by animateColorAsState(if (on) Bp.Green else Color.Transparent, tween(180), label = "pill")
                 val fg by animateColorAsState(if (on) Bp.OnAccent else Bp.Label3, tween(180), label = "fg")
@@ -201,6 +219,16 @@ private fun TabBar(tab: Tab, onSelect: (Tab) -> Unit, chatBadge: Int) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp).size(9.dp)
                                     .background(Bp.Green, CircleShape).border(1.5.dp, Bp.Surface, CircleShape),
+                            )
+                        }
+                        // Open SOS calls: red count, shown even on the active tab.
+                        if (t == Tab.STAFF && staffBadge > 0) {
+                            Text(
+                                if (staffBadge > 9) "9+" else "$staffBadge",
+                                color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp)
+                                    .background(Bp.Red, CircleShape).border(1.5.dp, Bp.Surface, CircleShape)
+                                    .padding(horizontal = 5.dp),
                             )
                         }
                     }
