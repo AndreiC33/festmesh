@@ -27,6 +27,9 @@ import kotlin.random.Random
  * Google Nearby Connections, Strategy.P2P_CLUSTER (many-to-many, offline:
  * Bluetooth / BLE / Wi-Fi, no internet needed). All callbacks arrive on the main thread.
  *
+ * Self-healing: a watchdog retries discovered phones every 15 s and restarts discovery after
+ * 45 s alone; failed phones are retried every 3-5 s, then every 30 s (never given up for good).
+ *
  * Retries: Nearby reports a phone as "found" only once, so after a failed attempt or a
  * disconnect we retry ourselves every 3-5 s while the phone is still discovered.
  * Only the phone with the "smaller" name asks, also when retrying (simultaneous requests
@@ -174,11 +177,9 @@ class NearbyTransport(context: Context) : MeshTransport {
         if (!running) return
         val n = (retries[endpointId] ?: 0) + 1
         retries[endpointId] = n
-        if (n > MAX_RETRIES) {
-            if (n == MAX_RETRIES + 1) MeshLog.add("giving up on ${label(endpointId)} until it's found again")
-            return
-        }
-        val delayMs = RETRY_MS + Random.nextLong(0, RETRY_JITTER_MS)
+        if (n == MAX_RETRIES + 1) MeshLog.add("${label(endpointId)} keeps failing: retrying every ${SLOW_RETRY_MS / 1000} s")
+        val base = if (n > MAX_RETRIES) SLOW_RETRY_MS else RETRY_MS   // slow down, never give up for good
+        val delayMs = base + Random.nextLong(0, RETRY_JITTER_MS)
         handler.postDelayed({ maybeConnect(endpointId, ignoreTieBreak = false) }, delayMs)
         scheduleFallback(endpointId)
     }
@@ -201,6 +202,12 @@ class NearbyTransport(context: Context) : MeshTransport {
         client.stopDiscovery()
         client.stopAllEndpoints()
 
+        startRadio()
+        aloneSinceMs = System.currentTimeMillis()
+        handler.postDelayed(watchdog, WATCHDOG_MS)
+    }
+
+    private fun startRadio() {
         client.startAdvertising(
             myName, SERVICE_ID, lifecycleCallback,
             AdvertisingOptions.Builder().setStrategy(strategy).build(),
@@ -214,6 +221,37 @@ class NearbyTransport(context: Context) : MeshTransport {
         )
             .addOnSuccessListener { MeshLog.add("discovering") }
             .addOnFailureListener { MeshLog.add("discovery FAILED: ${it.message}") }
+    }
+
+    /** When we last had zero neighbours with nobody connecting (for the stalled-discovery restart). */
+    private var aloneSinceMs = 0L
+
+    /**
+     * Self-healing, every WATCHDOG_MS: retry every phone that's still discovered (never give up
+     * for good), and if we've been alone for RADIO_RESTART_MS, restart advertising + discovery,
+     * which can silently stall on some phones.
+     */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!running) return
+            discovered.keys.toList().forEach { id ->
+                if (id !in _neighbours.value && id !in pending) {
+                    maybeConnect(id, ignoreTieBreak = false)
+                    scheduleFallback(id)
+                }
+            }
+            val now = System.currentTimeMillis()
+            if (_neighbours.value.isNotEmpty() || pending.isNotEmpty()) {
+                aloneSinceMs = now
+            } else if (now - aloneSinceMs >= RADIO_RESTART_MS) {
+                MeshLog.add("no phones for ${RADIO_RESTART_MS / 1000} s: restarting discovery")
+                client.stopAdvertising()
+                client.stopDiscovery()
+                startRadio()
+                aloneSinceMs = now
+            }
+            handler.postDelayed(this, WATCHDOG_MS)
+        }
     }
 
     override fun stop() {
@@ -282,5 +320,8 @@ class NearbyTransport(context: Context) : MeshTransport {
         private const val FALLBACK_MS = 15_000L
         private const val LOST_GRACE_MS = 60_000L
         private const val MAX_RETRIES = 10
+        private const val SLOW_RETRY_MS = 30_000L
+        private const val WATCHDOG_MS = 15_000L
+        private const val RADIO_RESTART_MS = 45_000L
     }
 }
