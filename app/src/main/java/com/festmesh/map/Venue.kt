@@ -88,6 +88,9 @@ data class Venue(
         /** Loaded once per process (the chat and notifications need landmark names too). */
         fun cached(context: Context): Venue = cache ?: load(context).also { cache = it }
 
+        /** The venue if something already loaded it (for code without a Context), else null. */
+        fun loadedOrNull(): Venue? = cache
+
         fun load(context: Context, file: String = "venue.json"): Venue {
             val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
             val map = root.getJSONObject("map")
@@ -185,3 +188,38 @@ fun distanceLabel(m: Double): String = when {
     m < 1000 -> "${(m / 10).toInt() * 10} m"
     else -> "%.1f km".format(m / 1000)
 }
+
+// ---- Crowd zones (model/Crowd.kt) ---------------------------------------------------------------
+
+/**
+ * How far around a place still counts as "at" it, in metres. A stage crowd spreads wide, a food
+ * stall is a queue. Used by every phone to pick its zone, so change it only together with A.
+ */
+fun LandmarkType.zoneRadiusM(): Double = when (this) {
+    LandmarkType.STAGE -> 45.0
+    LandmarkType.CAMPING -> 40.0
+    LandmarkType.MUSIC -> 25.0
+    LandmarkType.CHILL -> 20.0
+    LandmarkType.SPORT -> 18.0
+    LandmarkType.EXPERIENCE, LandmarkType.ENTRANCE, LandmarkType.FASHION -> 15.0
+    LandmarkType.BAR, LandmarkType.MEDIC, LandmarkType.PARTNER, LandmarkType.OTHER -> 10.0
+    LandmarkType.TOILETS, LandmarkType.SHOP, LandmarkType.SERVICE -> 8.0
+    LandmarkType.FOOD, LandmarkType.CAFE -> 7.0
+}
+
+/**
+ * The one place a phone at [p] counts towards: the nearest landmark whose zone circle contains it
+ * (ties: lower index). null = between places. Same answer on every phone with the same venue.json.
+ */
+fun Venue.zoneOf(p: GeoPoint): Landmark? {
+    var best: Landmark? = null
+    var bestD = Double.MAX_VALUE
+    for (lm in landmarks) {
+        val d = distanceMeters(p, lm.position)
+        if (d <= lm.type.zoneRadiusM() && d < bestD) { best = lm; bestD = d }
+    }
+    return best
+}
+
+/** Index of a zone in venue.json order: what goes on the wire instead of the id string. */
+fun Venue.zoneIndex(lm: Landmark): Int = landmarks.indexOfFirst { it.id == lm.id }

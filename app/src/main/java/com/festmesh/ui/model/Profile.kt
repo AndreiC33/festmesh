@@ -54,6 +54,7 @@ object Session {
     fun load(context: Context) {
         Prefs.init(context)
         Notifier.start(context) // once per process: keeps showing mesh notifications with the screen off
+        Crowds.start()          // crowd history per place, for the place card
         if (AppState.me.value == null) AppState.me.value = Prefs.loadMe()
         if (AppState.group.value == null) AppState.group.value = Prefs.loadGroup()
     }
