@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 
@@ -62,6 +64,12 @@ object Mesh {
         val r = Router(t, s)
         router = r
         r.start(myEndpointName)
+        // Re-check connections whenever chain mode or its allow-list changes.
+        s.launch {
+            combine(AppState.chainMode, ChainMode.allowed) { _, _ -> Unit }
+                .drop(1)
+                .collect { t.applyChainMode() }
+        }
 
         location = LocationProvider(ctx).also { it.start() }
         s.launch { shareLocationLoop() }
