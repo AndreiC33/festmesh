@@ -32,13 +32,28 @@ Paths are relative to `app/src/main/java/com/festmesh/` unless they start with `
 - Position: A's `LocationProvider` writes `AppState.myPosition` in GPS mode. In DEMO mode, B's map screen writes it from taps.
 - UI work without a second phone: Mesh tab -> "Fake friends".
 
-## Git
+## Git: two branches + main
 
-- Everyone works on `main` with small, frequent commits.
-- Before every commit: `git pull --rebase`, then make sure it builds (`./gradlew assembleDebug`, or `gradlew.bat assembleDebug` on Windows).
+- `andrei` = person A's branch, `eva` = person B's branch. Work and commit ONLY on your person's branch.
+- `main` = the version that always builds and runs. Nobody commits on `main` directly; it only receives merges.
+- Commit small and often on your branch, and push it (`git push`) at least every hour so nothing is lost.
 - Commit messages start with the area: `mesh: ...`, `ui: ...`, `map: ...`, `contract: ...`.
-- Never force-push, never rewrite history, never commit `local.properties`, `.idea/` or `CLAUDE.local.md`.
-- If a rebase hits a conflict in a file you don't own, stop and tell your human; don't resolve it yourself.
+
+Merging your work into main (when a feature works, and at least every 2-3 hours):
+
+1. On your branch: `git fetch origin`, then `git merge origin/main` (bring in the teammate's merged work first).
+2. Build (`./gradlew assembleDebug`, or `gradlew.bat assembleDebug` on Windows) and fix anything in YOUR files.
+3. `git checkout main`, `git pull`, `git merge <your branch>`, build again, `git push`.
+4. `git checkout <your branch>` and keep working.
+5. Tell your human to let the teammate know main has new work, so they merge `origin/main` into their branch.
+
+Rules:
+
+- Never merge the teammate's branch directly; their work reaches you only through `main`.
+- Shared contract changes (see File ownership): commit them alone, merge to `main` right away (steps 1-4), and tell your human so the teammate picks them up.
+- Use merge, not rebase, on pushed branches. Never force-push, never rewrite history.
+- Never commit `local.properties`, `.idea/` or `CLAUDE.local.md`.
+- If a merge hits a conflict in a file you don't own, stop and tell your human; don't resolve it yourself.
 
 ## Project facts
 

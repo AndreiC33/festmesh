@@ -33,8 +33,8 @@ Festival map: save it as `app/src/main/assets/festival_map.png` and set 3 refere
 
 ## Git workflow
 
-- `main` always builds. Work on short branches (`mesh/nearby`, `ui/map`) and merge often.
-- Pull before you start each block of work; commit small.
+- `andrei` (mesh) and `eva` (app + pitch) branches; `main` only receives merges and always builds.
+- Merge your branch into `main` when a feature works (at least every 2-3 hours), after first merging `origin/main` into your branch. Full steps in [CLAUDE.md](CLAUDE.md).
 
 ## Project map
 
