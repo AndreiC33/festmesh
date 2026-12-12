@@ -32,6 +32,9 @@ object AppState {
     val messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val meetPoints = MutableStateFlow<List<MeetPoint>>(emptyList())
 
+    /** MEET (or SOS) answers: refMsgId -> (senderId -> "seen" / "coming"). Filled by the Router. */
+    val acks = MutableStateFlow<Map<Long, Map<Int, String>>>(emptyMap())
+
     /** One-off events (HERE / MEET / SOS received). Router emits with tryEmit, Notifier collects. */
     val events = MutableSharedFlow<MeshEvent>(extraBufferCapacity = 64)
 

@@ -17,4 +17,7 @@ interface MeshTransport {
 
     /** Send to every neighbour except [exceptEndpoint] (the one a relayed packet came from). */
     fun send(bytes: ByteArray, exceptEndpoint: String? = null)
+
+    /** Send to one neighbour only (store-and-forward to a phone that just connected). */
+    fun sendTo(endpoint: String, bytes: ByteArray)
 }

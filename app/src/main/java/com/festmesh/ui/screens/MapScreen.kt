@@ -1,5 +1,7 @@
 package com.festmesh.ui.screens
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,8 +44,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ImageBitmap
 import com.festmesh.map.FestivalMap
 import com.festmesh.map.Landmark
+import com.festmesh.map.MapDebug
+import com.festmesh.map.MapRenderer
 import com.festmesh.map.MapSelection
 import com.festmesh.map.Venue
 import com.festmesh.map.distanceLabel
@@ -97,6 +103,10 @@ private fun MapContent(venue: Venue) {
     val now = rememberNowSeconds(tickMillis = 5_000)
     val friends = friendsMap.values.toList()
 
+    val context = LocalContext.current
+    var mapImage by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(venue) { mapImage = MapRenderer.render(context, venue) }
+
     val camera = rememberMapCamera()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -109,6 +119,8 @@ private fun MapContent(venue: Venue) {
     Box(Modifier.fillMaxSize().background(Bp.Bg)) {
         FestivalMap(
             venue = venue,
+            image = mapImage,
+            showTapAreas = MapDebug.showTapAreas,
             friends = friends,
             me = me,
             nowSec = now,
@@ -232,12 +244,22 @@ private fun FriendCard(f: Friend, me: GeoPoint?, now: Long, onClose: () -> Unit,
 private fun LandmarkCard(lm: Landmark, me: GeoPoint?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     BpCard(modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(lm.type.glyph, style = MaterialTheme.typography.headlineMedium)
+            // Same bubble as on the map ("A", "12" in purple / pink), so the card and the map match.
+            if (lm.color != null && (lm.label != null || lm.icon != null)) {
+                Box(Modifier.size(44.dp).background(lm.color, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(
+                        lm.label ?: lm.type.glyph,
+                        color = Color.White, fontWeight = FontWeight.Black,
+                        fontSize = if ((lm.label?.length ?: 1) >= 2) 17.sp else 20.sp,
+                    )
+                }
+            } else {
+                Text(lm.type.glyph, style = MaterialTheme.typography.headlineMedium)
+            }
             Column(Modifier.weight(1f)) {
                 Text(lm.name.uppercase(), style = MaterialTheme.typography.headlineSmall, color = Bp.Label)
-                if (me != null) {
-                    Text("${distanceLabel(distanceMeters(me, lm.position))} from you", style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
-                }
+                val parts = listOfNotNull(lm.type.label, me?.let { "${distanceLabel(distanceMeters(it, lm.position))} from you" })
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Bp.Label2)
             }
             CloseButton(onClose)
         }

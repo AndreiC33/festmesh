@@ -1,34 +1,88 @@
 package com.festmesh.mesh
 
 import android.content.Context
+import android.location.Location
+import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Build
-import kotlin.random.Random
+import androidx.core.location.LocationManagerCompat
+import com.festmesh.location.LocationProvider
+import com.festmesh.model.GeoPoint
+import com.festmesh.model.Group
+import com.festmesh.model.LiveSharing
+import com.festmesh.model.Me
+import com.festmesh.model.PacketBody
+import com.festmesh.model.PacketType
+import com.festmesh.state.AppState
+import com.festmesh.state.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.security.MessageDigest
 
 /**
- * Holds the running transport (and later the Router). Started by MeshService.
- * For now incoming bytes are just logged, which is enough for the "hello" test.
+ * The running mesh: transport + Router + GPS + the automatic location sharing loop.
+ * Started by MeshService. Everything here runs on the main thread.
  */
 object Mesh {
-    /** Shown to other phones, e.g. "Pixel 7#3fa2". The random part keeps names unique. */
+    /**
+     * Shown to other phones, e.g. "SM-N981B#86fd". Only the phone model, never the user's name.
+     * The suffix is derived from senderId + the day: stable across restarts (avoids "ghost"
+     * duplicates after a reinstall) but different every day, so a phone can't be tracked across
+     * days. Prefs must be initialised first.
+     */
     val myEndpointName: String by lazy {
-        "${Build.MODEL}#${Random.nextInt(0x1000, 0xFFFF).toString(16)}"
+        val day = System.currentTimeMillis() / 86_400_000L
+        val suffix = (Prefs.senderId().toLong() * 1_000_003L + day).hashCode() and 0xFFFF
+        "${Build.MODEL}#${suffix.toString(16).padStart(4, '0')}"
     }
 
     var transport: MeshTransport? = null
         private set
+    var router: Router? = null
+        private set
+
+    private var location: LocationProvider? = null
+    private var scope: CoroutineScope? = null
+    private var appContext: Context? = null
 
     fun start(context: Context) {
-        if (transport != null) return
-        val t = NearbyTransport(context.applicationContext)
+        if (router != null) return
+        val ctx = context.applicationContext
+        appContext = ctx
+        Prefs.init(ctx)
+
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        scope = s
+        val t = NearbyTransport(ctx)
         transport = t
-        t.start(myEndpointName) { from, bytes ->
-            // TODO (mesh): hand bytes to Router instead of logging them.
-            MeshLog.add("received: ${bytes.decodeToString()}")
+        val r = Router(t, s)
+        router = r
+        r.start(myEndpointName)
+
+        location = LocationProvider(ctx).also { it.start() }
+        s.launch { shareLocationLoop() }
+        if (!isLocationToggleOn(ctx)) {
+            MeshLog.add("WARNING: Location is OFF. Android 8-11 needs it ON for Nearby to find phones.")
         }
     }
 
+    /** The quick-settings Location toggle (not the permission). Nearby needs it on Android 8-11. */
+    fun isLocationToggleOn(context: Context): Boolean {
+        val lm = context.getSystemService(LocationManager::class.java) ?: return true
+        return LocationManagerCompat.isLocationEnabled(lm)
+    }
+
     fun stop() {
+        location?.stop()
+        location = null
         transport?.stop()
+        scope?.cancel()
+        scope = null
+        router = null
         transport = null
     }
 
@@ -37,15 +91,142 @@ object Mesh {
         start(context)
     }
 
-    /** Debug: send a text to every neighbour. */
-    fun sendHello() {
-        val t = transport
-        if (t == null) {
-            MeshLog.add("mesh not running (check permissions)")
-            return
+    /** Sends one of our own packets through the Router. Returns its msgId, or null if not sent. */
+    fun send(body: PacketBody): Long? {
+        val r = router
+        if (r == null) {
+            MeshLog.add("mesh not running: ${body.type} not sent")
+            return null
         }
-        val n = t.neighbours.value.size
-        t.send("hello from $myEndpointName".encodeToByteArray())
-        MeshLog.add("sent hello to $n neighbour(s)")
+        return r.sendOwn(body)
     }
+
+    /** A body pre-filled with who I am, the time and my battery. */
+    fun body(
+        type: PacketType,
+        position: GeoPoint? = null,
+        text: String? = null,
+        meetAt: Long? = null,
+        accuracyM: Int? = null,
+        refMsgId: Long? = null,
+    ): PacketBody {
+        val me = AppState.me.value
+        return PacketBody(
+            type = type,
+            senderId = Prefs.senderId(),
+            timestamp = now(),
+            lat = position?.lat,
+            lon = position?.lon,
+            accuracyM = accuracyM,
+            battery = batteryPercent(),
+            text = text,
+            senderName = me?.name ?: Build.MODEL,
+            senderColor = me?.colorArgb,
+            meetAt = meetAt,
+            refMsgId = refMsgId,
+        )
+    }
+
+    /**
+     * Sends a MEET, then re-sends it (new msgId, same content, refMsgId = first msgId) every
+     * 3 min, at most 3 times, while a known friend hasn't ACKed it. Returns the first msgId.
+     */
+    fun sendMeetWithResends(position: GeoPoint, label: String, meetAt: Long?): Long? {
+        val first = send(body(PacketType.MEET, position, text = label, meetAt = meetAt)) ?: return null
+        scope?.launch {
+            repeat(MEET_RESENDS) { i ->
+                delay(MEET_RESEND_MS)
+                val friends = AppState.friends.value.keys
+                val acked = AppState.acks.value[first]?.keys ?: emptySet()
+                val missing = friends - acked
+                if (friends.isNotEmpty() && missing.isEmpty()) return@launch
+                send(body(PacketType.MEET, position, text = label, meetAt = meetAt, refMsgId = first))
+                MeshLog.add("MEET re-sent (${i + 1}/$MEET_RESENDS), no ACK yet from ${missing.size} friend(s)")
+            }
+        }
+        return first
+    }
+
+    /** Debug: a real encrypted chat message through the Router (needs a group). */
+    fun sendHello() {
+        MeshApi.sendMessage("hello from ${AppState.me.value?.name ?: Build.MODEL}")
+    }
+
+    /**
+     * Debug until the Group screen exists: every phone that presses this joins the same
+     * fixed test group (key derived from a constant), gets a test identity if it has none,
+     * and asks for permissions so the mesh starts.
+     */
+    fun joinTestGroup() {
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest("festmesh-test-group".encodeToByteArray())
+            .copyOf(16)
+        val group = Group("test", "Test crew", key)
+        AppState.group.value = group
+        Prefs.saveGroup(group)
+        if (AppState.me.value == null) {
+            val colors = listOf(0xFFE91E63, 0xFF03A9F4, 0xFF4CAF50, 0xFFFF9800, 0xFF9C27B0)
+            val me = Me(Prefs.senderId(), Build.MODEL, colors.random())
+            AppState.me.value = me
+            Prefs.saveMe(me)
+        }
+        AppState.requestPermissions.tryEmit(Unit)
+        MeshLog.add("joined TEST group as ${AppState.me.value?.name}")
+    }
+
+    /** LOC every 30 s, or right away after moving > 15 m, while live sharing is on. */
+    private suspend fun shareLocationLoop() {
+        var lastSentAt = 0L
+        var lastSentPos: GeoPoint? = null
+        while (true) {
+            delay(5_000)
+            if (!isSharing()) continue
+            val pos = AppState.myPosition.value ?: continue
+            val now = now()
+            val moved = lastSentPos?.let { distanceM(it, pos) } ?: Float.MAX_VALUE
+            // Indoors GPS jumps by tens of metres: only count a move bigger than the fix's error.
+            val moveThreshold = maxOf(LOC_MOVE_M, (location?.lastAccuracyM ?: 0).toFloat())
+            if (now - lastSentAt >= LOC_INTERVAL_S || moved > moveThreshold) {
+                val id = send(body(PacketType.LOC, pos, accuracyM = location?.lastAccuracyM))
+                if (id != null) {
+                    lastSentAt = now
+                    lastSentPos = pos
+                }
+            }
+        }
+    }
+
+    private fun isSharing(): Boolean = when (AppState.liveSharing.value) {
+        LiveSharing.ON -> true
+        LiveSharing.OFF -> false
+        LiveSharing.ONE_HOUR -> {
+            val until = AppState.liveSharingUntil.value
+                ?: (now() + 3600).also { AppState.liveSharingUntil.value = it }
+            if (now() < until) {
+                true
+            } else {
+                AppState.liveSharing.value = LiveSharing.OFF
+                AppState.liveSharingUntil.value = null
+                false
+            }
+        }
+    }
+
+    private fun distanceM(a: GeoPoint, b: GeoPoint): Float {
+        val out = FloatArray(1)
+        Location.distanceBetween(a.lat, a.lon, b.lat, b.lon, out)
+        return out[0]
+    }
+
+    private fun batteryPercent(): Int? {
+        val bm = appContext?.getSystemService(BatteryManager::class.java) ?: return null
+        return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+    }
+
+    private fun now() = System.currentTimeMillis() / 1000
+
+    private const val LOC_INTERVAL_S = 30L
+    private const val MEET_RESENDS = 3
+    private const val MEET_RESEND_MS = 3 * 60_000L
+    private const val LOC_MOVE_M = 15f
 }

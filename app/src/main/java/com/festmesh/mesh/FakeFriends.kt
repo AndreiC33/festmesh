@@ -19,12 +19,12 @@ import kotlin.math.sin
  * Covers every pin state the map has to draw:
  *  - Ana:   walking, fresh GPS, 1 hop
  *  - Vlad:  walking further out, 3 hops, low battery
- *  - Ioana: tapped "I'm here" with a note 4 min ago (manual pin, aging)
- *  - Radu:  last seen 14 min ago (stale / ghost pin)
+ *  - Ioana: tapped "I'm here" at the Central Stage bar 4 min ago (manual pin, aging)
+ *  - Radu:  last seen at the Berăria 14 min ago (stale / ghost pin)
  */
 object FakeFriends {
-    /** Middle of the venue in assets/venue.json (placeholder Nibiru layout). */
-    private val CENTER = GeoPoint(43.9490, 28.6370)
+    /** Middle of the official map (venue.json placeholder GPS frame). Positions follow venue.json. */
+    private val CENTER = GeoPoint(43.948471, 28.637)
     private val IDS = setOf(101, 102, 103, 104)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -42,13 +42,13 @@ object FakeFriends {
                     walker(102, "Vlad", 0xFFFF9F43, -t * 0.7, 0.0016, hops = 3, battery = 14, now),
                     Friend(
                         senderId = 103, name = "Ioana", colorArgb = 0xFFA78BFA,
-                        position = GeoPoint(43.94995, 28.63835),   // next to Bar 2
+                        position = GeoPoint(43.949844, 28.63834),  // "Bar Central Stage" in venue.json
                         timestamp = started - 240, hops = 2, isManual = true,
-                        note = "At Bar 2, left side", battery = 51,
+                        note = "At the bar by Central Stage", battery = 51,
                     ),
                     Friend(
                         senderId = 104, name = "Radu", colorArgb = 0xFF2DD4BF,
-                        position = GeoPoint(43.94640, 28.63500),   // near the camping
+                        position = GeoPoint(43.949762, 28.633602), // "Berăria Nibiru" in venue.json
                         timestamp = started - 840, hops = 5, isManual = false, battery = 33,
                     ),
                 )

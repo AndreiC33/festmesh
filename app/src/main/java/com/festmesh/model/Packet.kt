@@ -4,7 +4,7 @@ package com.festmesh.model
  * Wire format (see the plan doc, "Packet format").
  * Shared contract between the mesh side and the UI side: change it together.
  */
-enum class PacketType { LOC, HERE, MSG, MEET, SOS }
+enum class PacketType { LOC, HERE, MSG, MEET, SOS, ACK }   // (PING later for P2)
 
 /** Plaintext header: every relay reads this (15 bytes in the binary version). */
 data class PacketHeader(
@@ -27,7 +27,8 @@ data class PacketBody(
     val text: String? = null, // MSG text (max 140 B), HERE note (max 60 B), MEET label
     val senderName: String? = null, // so receivers can label pins and messages
     val senderColor: Long? = null,
-    val meetAt: Long? = null,       // MEET only: unix seconds; null = "now"
+    val meetAt: Long? = null,       // MEET only: unix seconds; null = "now" (currently unused)
+    val refMsgId: Long? = null,     // ACK: msgId of the MEET/SOS answered; resent MEET: msgId of the first send
 )
 
 /** What actually travels: header in clear + AES-GCM(body). */
