@@ -204,6 +204,8 @@ fun FestMeshApp() {
                             Tab.MESH -> MeshDebugScreen()
                             Tab.STAFF -> StaffScreen()
                         }
+                        // Staff phone: open SOS on top of every other tab, with "On my way" on it.
+                        if (t != Tab.STAFF) StaffSosBanner(onOpenDesk = { tab = Tab.STAFF })
                     }
                 }
             }
@@ -270,8 +272,6 @@ private fun TabBar(tabs: List<Tab>, tab: Tab, onSelect: (Tab) -> Unit, chatBadge
                         }
                     }
                 }
-                // Staff phone: open SOS on top of every other tab, with "On my way" on it.
-                if (t != Tab.STAFF) StaffSosBanner(onOpenDesk = { tab = Tab.STAFF })
             }
         }
     }
