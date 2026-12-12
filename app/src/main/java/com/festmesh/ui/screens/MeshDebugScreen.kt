@@ -16,10 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.festmesh.mesh.FakeFriends
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import com.festmesh.mesh.Mesh
+import com.festmesh.mesh.MeshLog
 import com.festmesh.model.LocationMode
 import com.festmesh.state.AppState
 
-/** The demo's proof screen: never cut it. */
+/** The demo's proof screen: never cut it. Owned by person A (mesh). */
 @Composable
 fun MeshDebugScreen() {
     val stats by AppState.meshStats.collectAsStateWithLifecycle()
@@ -27,12 +35,15 @@ fun MeshDebugScreen() {
     val mode by AppState.locationMode.collectAsStateWithLifecycle()
     val fake by AppState.fakeFriends.collectAsStateWithLifecycle()
     val granted by AppState.permissionsGranted.collectAsStateWithLifecycle()
+    val log by MeshLog.lines.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Mesh", style = MaterialTheme.typography.headlineSmall)
+        Text("Me: ${Mesh.myEndpointName}")
         Text("Permissions: ${if (granted) "all granted" else "MISSING"}")
         Text("Neighbours: ${stats.neighbours}")
         Text("Sent: ${stats.sent}   Relayed: ${stats.relayed}   Dropped: ${stats.dropped}")
@@ -44,6 +55,18 @@ fun MeshDebugScreen() {
         ToggleRow("Fake friends (UI dev)", fake) {
             AppState.fakeFriends.value = it
             if (it) FakeFriends.start() else FakeFriends.stop()
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { Mesh.sendHello() }) { Text("Send hello") }
+            OutlinedButton(onClick = { Mesh.restart(context) }) { Text("Restart mesh") }
+        }
+
+        Text("Log", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            items(log) { line ->
+                Text(line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
