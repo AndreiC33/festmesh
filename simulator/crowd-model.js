@@ -15,6 +15,7 @@
  *  PLACES[i]                [id, x fraction, y fraction, type, name] for every venue.json landmark;
  *                           the id is the placeId used by AppState.crowd and /state.
  *  ZONE_RADIUS_M, CAPACITY  per type, copies of LandmarkType.zoneRadiusM() and Crowds.capacity().
+ *  festivalDay(opts)        a whole simulated day, one /history-shaped snapshot a minute (see below).
  */
 (function (g) {
   "use strict";
@@ -77,6 +78,155 @@
     return best;
   }
 
+
+  // ---------------------------------------------------------------- festival day generator
+  /*
+   * festivalDay(opts): a realistic simulated day as one snapshot a minute, in the same shape as the
+   * staff phone's GET /history (mesh/History.kt), with "source": "sim". For the dashboard's
+   * SIMULATED source, the control room's ?sim mode and the end-of-day report.
+   *
+   *  opts.attendance  people at the peak (default 40,000)
+   *  opts.dateStart   unix s of doors opening (default: today 16:00 local)
+   *  opts.hours       how long the day runs (default 12: 16:00 -> 04:00)
+   *  opts.lineup      [{ placeId, name, start: "HH:MM", end: "HH:MM", draw: 1..3 }] (default: placeholder sets)
+   *  opts.sample      simulated people per minute before scaling (default 6000)
+   *  opts.seed        same seed = same day (default 7)
+   *
+   * Model: attendance follows an evening curve; a stage pulls x(1 + draw) during a set and x0.35
+   * between sets; in the 20 min after a set ends bars x1.8, food x1.5, toilets x2 (the rush).
+   * A few SOS calls (more at the peak), answered in 1-5 min. When a bar sits under 30 % while
+   * another is over 85 %, the control room sends a happy hour there (at most every 45 min) and
+   * that bar pulls x1.7 for its 15 minutes, so the dashboard can show the lift.
+   */
+  const DEFAULT_LINEUP = [
+    { placeId: "loc-B", name: "Opening DJ (placeholder)", start: "16:30", end: "18:00", draw: 0.5 },
+    { placeId: "loc-B", name: "Act 2 (placeholder)", start: "19:00", end: "20:15", draw: 1.2 },
+    { placeId: "loc-B", name: "Act 3 (placeholder)", start: "21:00", end: "22:15", draw: 1.8 },
+    { placeId: "loc-B", name: "Headliner (placeholder)", start: "23:00", end: "00:30", draw: 3 },
+    { placeId: "loc-B", name: "Closing set (placeholder)", start: "01:00", end: "03:00", draw: 1.5 },
+    { placeId: "loc-A", name: "Arena act 1 (placeholder)", start: "18:00", end: "19:15", draw: 1 },
+    { placeId: "loc-A", name: "Arena act 2 (placeholder)", start: "20:15", end: "21:30", draw: 1.6 },
+    { placeId: "loc-A", name: "Arena headliner (placeholder)", start: "22:15", end: "23:30", draw: 2.4 },
+    { placeId: "loc-A", name: "Arena late set (placeholder)", start: "00:30", end: "02:30", draw: 1.4 },
+    { placeId: "loc-D", name: "Stand-up show 1 (placeholder)", start: "19:30", end: "20:30", draw: 1.2 },
+    { placeId: "loc-D", name: "Stand-up show 2 (placeholder)", start: "21:30", end: "22:30", draw: 1.5 },
+  ];
+
+  const PASS_BY = new Set(["fashion", "partner", "service", "shop", "other"]);
+
+  function mulberry32(a) {
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  function festivalDay(opts) {
+    const o = Object.assign({ attendance: 40000, hours: 12, lineup: DEFAULT_LINEUP, sample: 6000, seed: 7 }, opts || {});
+    const rnd = mulberry32(o.seed);
+    if (!o.dateStart) { const d = new Date(); d.setHours(16, 0, 0, 0); o.dateStart = Math.floor(d / 1000); }
+    const t0 = o.dateStart, minutes = Math.round(o.hours * 60);
+    const startDay = new Date(t0 * 1000); startDay.setHours(0, 0, 0, 0);
+    const at = (hhmm) => {                       // "HH:MM" -> unix s, after doors (00:30 = next day)
+      const [h, m] = hhmm.split(":").map(Number);
+      let t = Math.floor(startDay / 1000) + h * 3600 + m * 60;
+      if (t < t0 - 3600) t += 86400;
+      return t;
+    };
+    const sets = o.lineup.map((s) => ({ ...s, t1: at(s.start), t2: at(s.end) }));
+    // LM attractor -> its place in venue.json: same type, nearest position (names repeat, e.g. "Bar")
+    const placeOfLm = new Map();
+    for (const l of LM) {
+      let best = null, bd = 1e9;
+      for (const p of PLACES) {
+        if (p[3] !== l[2]) continue;
+        const d = Math.hypot((p[1] - l[0]) * WORLD_W, (p[2] - l[1]) * WORLD_H);
+        if (d < bd) { bd = d; best = p[0]; }
+      }
+      if (best && bd < 15) placeOfLm.set(l, best);
+    }
+    const typeOf = new Map(PLACES.map((p) => [p[0], p[3]]));
+    const bars = PLACES.filter((p) => p[3] === "bar").map((p) => p[0]);
+
+    // Evening attendance curve (fraction of the peak) over hours since doors.
+    const curve = [[0, 0.05], [1, 0.2], [2, 0.38], [4, 0.7], [6, 0.95], [7, 1], [8.5, 1], [9.5, 0.75], [11, 0.35], [12, 0.05]];
+    const frac = (h) => {
+      for (let i = 1; i < curve.length; i++) if (h <= curve[i][0]) {
+        const [a, fa] = curve[i - 1], [b, fb] = curve[i]; return fa + (fb - fa) * (h - a) / (b - a);
+      }
+      return 0;
+    };
+
+    const snaps = [], sos = [], offers = [];
+    let lastOffer = -1e9, nextSosId = 1, sampler = null, samplerKey = "";
+    let counts = new Map();
+    for (let m = 0; m < minutes; m++) {
+      const t = t0 + m * 60, h = m / 60;
+      const onSite = Math.round(o.attendance * frac(h) * (0.97 + rnd() * 0.06));
+      const liveSets = sets.filter((s) => t >= s.t1 && t < s.t2);
+      const rush = sets.some((s) => t >= s.t2 && t < s.t2 + 1200);
+      const promo = offers.find((x) => t >= x.sentAt && t < x.validUntil);
+      const key = liveSets.map((s) => s.placeId + s.draw).join() + rush + (promo ? promo.placeId : "");
+      if (key !== samplerKey || m % 5 === 0) {
+        samplerKey = key;
+        sampler = makeSampler((l) => {
+          const id = placeOfLm.get(l), type = l[2];
+          if (type === "stage" || (type === "music" && id)) {
+            const live = liveSets.find((s) => s.placeId === id);
+            if (type === "stage") return live ? 1 + live.draw : 0.35;
+            return live ? 1 + live.draw : 1;
+          }
+          let k = 1;
+          if (rush) k *= type === "bar" ? 1.8 : type === "food" ? 1.5 : type === "toilets" ? 2 : 1;
+          if (promo && id === promo.placeId) k *= 1.7;
+          return k;
+        });
+        // count a fresh sample of people into zones, scaled to who's on site
+        counts = new Map();
+        const n = o.sample;
+        for (let i = 0; i < n; i++) {
+          const [x, y] = sampler(rnd), z = zoneOf(x, y);
+          if (z >= 0) counts.set(PLACES[z][0], (counts.get(PLACES[z][0]) || 0) + 1);
+        }
+      }
+      const scale = onSite / o.sample;
+      const places = [];
+      for (const [id, c] of counts) {
+        // Stands nobody heads for (shops, fashion, partners, services) mostly catch passers-by in
+        // their zone circle: count a third of them, which keeps them near their real capacity.
+        const passing = PASS_BY.has(typeOf.get(id)) ? 0.35 : 1;
+        const people = Math.round(c * scale * passing * (0.95 + rnd() * 0.1));
+        if (people >= 2) places.push({ placeId: id, people, updatedAt: t - Math.floor(rnd() * 45) });
+      }
+      places.sort((a, b) => b.people - a.people);
+
+      // SOS: about 1.5 per hour per 40k people at the peak
+      if (rnd() < 1.5 / 60 * (onSite / 40000)) {
+        const p = places[Math.floor(Math.pow(rnd(), 2) * Math.min(places.length, 30))];
+        if (p) {
+          const received = t + 5 + Math.floor(rnd() * 35);
+          sos.push({ msgId: String(-(nextSosId++ * 7919)), placeId: p.placeId, sentAt: t, receivedAt: received,
+            comingAt: received + 60 + Math.floor(rnd() * 240), hops: 1 + Math.floor(rnd() * 6) });
+        }
+      }
+      // Promo: the emptiest bar while another is packed
+      if (t - lastOffer > 2700 && bars.length > 1) {
+        const fill = bars.map((id) => ({ id, f: (places.find((p) => p.placeId === id)?.people || 0) / CAPACITY.bar }));
+        const hi = Math.max(...fill.map((x) => x.f)), lo = fill.reduce((a, b) => (b.f < a.f ? b : a));
+        if (hi > 0.85 && lo.f < 0.3) {
+          const name = PLACES.find((p) => p[0] === lo.id)?.[4] || lo.id;
+          offers.push({ id: String(t), kind: "OFFER", title: ("Happy hour at " + name).slice(0, 40), placeId: lo.id, sentAt: t, validUntil: t + 900 });
+          lastOffer = t;
+        }
+      }
+      snaps.push({
+        t, source: "sim", siteTotal: onSite, places,
+        sos: sos.filter((s) => s.sentAt >= t - 6 * 3600).map((s) => ({ ...s, receivedAt: s.receivedAt <= t ? s.receivedAt : null,
+          comingAt: s.comingAt <= t ? s.comingAt : null, status: s.comingAt <= t ? "COMING" : "DELIVERED" })),
+        offers: offers.filter((x) => t < x.validUntil),
+        mesh: { neighbours: 4, sent: 0, relayed: 0, dropped: 0, oldestPlaceAgeS: 45 },
+      });
+    }
+    return { snapshots: snaps, lineup: sets.map(({ t1, t2, ...s }) => ({ ...s, startT: t1, endT: t2 })), offers, sos };
+  }
+
   const crowdPoint = makeSampler(null);
-  g.FestCrowdModel = { WORLD_W, WORLD_H, CROP, LM, SIGMA, PLACES, ZONE_RADIUS_M, CAPACITY, gauss, makeSampler, crowdPoint, zoneOf };
+  g.FestCrowdModel = { WORLD_W, WORLD_H, CROP, LM, SIGMA, PLACES, ZONE_RADIUS_M, CAPACITY, gauss, makeSampler, crowdPoint, zoneOf, festivalDay, DEFAULT_LINEUP };
 })(typeof window !== "undefined" ? window : globalThis);
