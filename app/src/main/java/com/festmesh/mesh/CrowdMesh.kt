@@ -54,9 +54,14 @@ object CrowdMesh {
     private val rng = SecureRandom()
     private var myEpoch = -1L
     private var myId = 0L
+    private var prefs: android.content.SharedPreferences? = null
 
     /** Runs while the mesh runs (Mesh.start launches it). */
     suspend fun loop(context: Context, transport: MeshTransport) {
+        // The anonymous id of the current epoch survives an app restart (otherwise every restart
+        // would be counted as one more phone for up to 20 min). Still random, still re-rolled every epoch.
+        prefs = context.applicationContext.getSharedPreferences("festmesh_crowd", Context.MODE_PRIVATE)
+        prefs?.let { p -> myEpoch = p.getLong("epoch", -1L); myId = p.getLong("id", 0L) }
         val venue = runCatching { Venue.cached(context) }.getOrNull()
         if (venue == null) {
             MeshLog.add("crowd: can't load venue.json, crowd counts off")
@@ -95,7 +100,10 @@ object CrowdMesh {
 
     private fun addMyself(venue: Venue, epoch: Long) {
         if (AppState.liveSharing.value == LiveSharing.OFF) return
-        if (epoch != myEpoch) { myEpoch = epoch; myId = rng.nextLong() }
+        if (epoch != myEpoch) {
+            myEpoch = epoch; myId = rng.nextLong()
+            prefs?.edit()?.putLong("epoch", epoch)?.putLong("id", myId)?.apply()
+        }
         val h = mix(myId)
         val reg = ByteArray(M)
         reg[(h and (M - 1).toLong()).toInt()] = rank(h ushr 6).toByte()

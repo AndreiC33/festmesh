@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FestMesh · organiser dashboard</title>
+<!--
+  FestMesh organiser dashboard (plan: pitch/dashboard/README.md). Served by the staff phone at
+  /dashboard/; open it with ?sim to force the simulated day, ?mesh to force the phones' data.
+  Files: sources.js (mesh / sim), analytics.js (the data points), this page (screens + export).
+  Only anonymous counts per place: never a person's position.
+-->
+<style>
+  :root {
+    --bg: #050505; --surface: #0c0d0c; --surface2: #161816; --surface3: #232523;
+    --edge: rgba(255,255,255,.08); --edge2: rgba(255,255,255,.14);
+    --label: #fff; --label2: rgba(255,255,255,.66); --label3: rgba(255,255,255,.48);
+    --green: #00ff00; --red: #ff453a; --gold: #ffc94d; --magenta: #e24cf8;
+    --display: "Anton", Impact, "Arial Narrow Bold", "Roboto Condensed", sans-serif;
+    --body: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--label); font: 14px/1.4 var(--body); }
+  button, select, input { font: inherit; }
+  .display { font-family: var(--display); text-transform: uppercase; letter-spacing: .02em; font-weight: 400; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--label3); }
+  header { display: flex; align-items: center; gap: 18px; padding: 14px 22px; background: var(--surface); border-bottom: 1px solid var(--edge); flex-wrap: wrap; }
+  .brand { font-family: var(--display); font-size: 26px; text-transform: uppercase; }
+  .brand b { color: var(--green); font-weight: 400; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--edge2); font-size: 13px; font-weight: 700; }
+  .pill.sim { border-color: var(--gold); color: var(--gold); }
+  .pill.mesh { border-color: var(--green); color: var(--green); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .grow { flex: 1; }
+  .ghost { background: none; border: 1px solid var(--edge2); color: var(--label2); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .ghost:hover { color: var(--label); border-color: var(--label3); }
+  .scrub { display: flex; align-items: center; gap: 10px; }
+  .scrub input[type=range] { width: 260px; accent-color: var(--gold); }
+  main { padding: 18px 22px 40px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 14px 16px; }
+  .kpi .v { font-family: var(--display); font-size: 34px; line-height: 1.1; margin-top: 4px; }
+  .kpi .s { color: var(--label2); font-size: 12px; margin-top: 2px; }
+  .card { background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 14px 16px; min-width: 0; }
+  .card h2 { margin: 0 0 10px; font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 22px; letter-spacing: .02em; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card h2 .label { font-family: var(--body); }
+  canvas { display: block; width: 100%; }
+  #map { height: 440px; border-radius: 12px; background: #0a0b0a; cursor: pointer; }
+  .alerts { display: flex; flex-direction: column; gap: 8px; max-height: 470px; overflow-y: auto; }
+  .alert { border: 1px solid var(--edge2); border-left-width: 5px; border-radius: 12px; padding: 10px 12px; background: var(--surface2); font-size: 13px; }
+  .alert.red { border-left-color: var(--red); } .alert.amber { border-left-color: var(--gold); }
+  .alert.gold { border-left-color: var(--gold); background: rgba(255,201,77,.07); } .alert.grey { border-left-color: var(--label3); }
+  .alert .k { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--label3); margin-bottom: 2px; }
+  .alert a { color: var(--gold); font-weight: 700; }
+  .empty { color: var(--label3); font-size: 13px; padding: 6px 0; }
+  .charts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .charts { grid-template-columns: 1fr; } }
+  .chart { height: 200px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { background: var(--surface2); border: 1px solid var(--edge2); color: var(--label2); border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
+  .tabs button.on { background: var(--label); color: #000; border-color: var(--label); }
+  .tables { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { padding: 8px 8px; border-bottom: 1px solid var(--edge); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { color: var(--label3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+  tr.sel td { background: rgba(255,255,255,.05); }
+  tbody tr { cursor: pointer; }
+  .up { color: var(--green); } .down { color: var(--red); }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; vertical-align: middle; margin-left: 8px; }
+  .export { display: flex; gap: 8px; flex-wrap: wrap; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .modal.show { display: flex; }
+  .modal form { background: var(--surface); border: 1px solid var(--edge2); border-radius: 18px; padding: 22px; width: 340px; }
+  .modal input { width: 100%; margin: 12px 0; padding: 12px; font-size: 28px; letter-spacing: .3em; text-align: center; background: var(--surface2); color: var(--label); border: 1px solid var(--edge2); border-radius: 12px; }
+  .modal button { width: 100%; padding: 12px; border-radius: 999px; border: 0; background: var(--green); color: #000; font-weight: 800; cursor: pointer; }
+  .note { color: var(--label3); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">FestMesh <b>Organiser</b></div>
+  <span class="pill" id="src"><span class="dot"></span><span id="srcText">Loading…</span></span>
+  <span class="pill" id="clock">–</span>
+  <div class="scrub" id="scrub" style="display:none">
+    <button class="ghost" id="play">Pause</button>
+    <input type="range" id="seek" min="0" max="719" value="300">
+    <select id="speed" class="ghost"><option value="1">1 min/s</option><option value="5">5 min/s</option><option value="15">15 min/s</option></select>
+  </div>
+  <span class="grow"></span>
+  <a class="ghost" href="../" title="Back to the control room (SOS, offers)">Control room</a>
+  <button class="ghost" id="codeBtn" style="display:none">Connect phone</button>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="label">On site now</div><div class="v" id="kSite">–</div><div class="s" id="kSiteS"></div></div>
+    <div class="kpi"><div class="label">Busiest place</div><div class="v" id="kTop" style="font-size:24px">–</div><div class="s" id="kTopS"></div></div>
+    <div class="kpi"><div class="label">Crowd alerts</div><div class="v" id="kAlerts">–</div><div class="s" id="kAlertsS"></div></div>
+    <div class="kpi"><div class="label">SOS today</div><div class="v" id="kSos">–</div><div class="s" id="kSosS"></div></div>
+    <div class="kpi"><div class="label">Offers today</div><div class="v" id="kOffers">–</div><div class="s" id="kOffersS"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Where people are <span class="label">bubble = people · colour = % full · click a place</span></h2>
+    <canvas id="map"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Act now <span class="label" id="alertCount"></span></h2>
+    <div class="alerts" id="alerts"></div>
+  </section>
+
+  <section class="charts">
+    <div class="card"><h2>People on site <span class="label"><span style="color:var(--gold)">▲</span> offer · <span style="color:var(--red)">▲</span> SOS</span></h2><canvas class="chart" id="cSite"></canvas></div>
+    <div class="card"><h2 id="placeTitle">Place <span class="label">sets shaded</span></h2><canvas class="chart" id="cPlace"></canvas></div>
+  </section>
+
+  <section class="card tables">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="tabs" id="tabs">
+        <button data-t="places" class="on">Places</button><button data-t="trending">Trending</button><button data-t="offers">Offers &amp; lift</button>
+        <button data-t="sponsors">Sponsor stands</button><button data-t="sets">Sets</button><button data-t="sos">SOS</button>
+      </div>
+      <div class="export">
+        <button class="ghost" id="xSnap">snapshots.jsonl</button><button class="ghost" id="xPlaces">places.csv</button>
+        <button class="ghost" id="xSponsors">sponsors.csv</button><button class="ghost" id="xSummary">summary.json</button>
+        <button class="ghost" id="xAi" style="border-color:var(--gold);color:var(--gold)">Copy for AI report</button>
+      </div>
+    </div>
+    <div id="table"></div>
+    <p class="note">Anonymous counts from FestMesh phones (HyperLogLog sketches, about ±13%); one person = one phone. Queue times use Little's law with guessed service rates.
+      Sponsor "visit-minutes" are people × minutes at the stand: IDs change every 10 min, so these are visits, not unique people.</p>
+  </section>
+</main>
+
+<div class="modal" id="codeModal"><form id="codeForm" autocomplete="off">
+  <div class="display" style="font-size:24px">Connect to the staff phone</div>
+  <div class="note">Type the 6-digit code from the phone's Staff tab.</div>
+  <input id="codeIn" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required>
+  <button>Connect</button>
+  <div class="note"><a href="?sim" style="color:var(--gold)">Use the simulated day instead</a></div>
+</form></div>
+
+<script src="analytics.js"></script>
+<script src="sources.js"></script>
+<script>
+"use strict";
+const A = window.FestAnalytics, $ = (id) => document.getElementById(id);
+const fmt = (v) => (v == null ? "–" : Math.round(v).toLocaleString("en-US"));
+const pct = (f) => (f == null ? "–" : Math.round(f * 100) + "%");
+const colour = (f) => (f >= 0.85 ? "#ff453a" : f >= 0.5 ? "#ffc94d" : "#00ff00");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let venue = null, meta = null, img = null, V = null, tab = "places", selected = "loc-B";
+
+// ---------------------------------------------------------------- data
+const src = new FestSources((v) => { V = v; render(); });
+(async () => {
+  venue = await (await fetch("../venue.json", { cache: "force-cache" })).json();
+  meta = A.placeMeta(venue);
+  img = new Image(); img.onload = () => render(); img.src = "../" + venue.map.image;
+  await src.start();
+})();
+
+// ---------------------------------------------------------------- header controls
+$("play").onclick = () => { src.sim.playing = !src.sim.playing; render(); };
+$("seek").oninput = (e) => { src.seek(+e.target.value); };
+$("speed").onchange = (e) => { src.sim.speed = +e.target.value; };
+$("codeBtn").onclick = () => $("codeModal").classList.add("show");
+$("codeForm").onsubmit = (e) => { e.preventDefault(); src.setCode($("codeIn").value.trim()); $("codeModal").classList.remove("show"); };
+$("tabs").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.t; [...$("tabs").children].forEach((x) => x.classList.toggle("on", x === b)); render(); };
+
+// ---------------------------------------------------------------- render
+function render() {
+  if (!V || !meta) return;
+  const snaps = V.snaps, now = snaps[snaps.length - 1];
+  // source pill + clock + scrubber
+  const sim = V.mode === "sim";
+  $("src").className = "pill " + (sim ? "sim" : "mesh");
+  $("srcText").textContent = sim ? "Simulated day" : "Live · mesh";
+  $("clock").textContent = now ? A.hhmm(now.t) : "–";
+  $("scrub").style.display = sim && V.day ? "flex" : "none";
+  if (sim && V.day) { $("seek").max = V.day.snapshots.length - 1; $("seek").value = V.i; $("play").textContent = src.sim.playing ? "Pause" : "Play"; }
+  $("codeBtn").style.display = V.error === "code" && !src.forced ? "" : "none";
+  if (V.error === "code" && src.forced === "mesh") $("codeModal").classList.add("show");
+  if (!now) { $("alerts").innerHTML = '<div class="empty">No data yet.</div>'; return; }
+
+  const rows = A.placesNow(snaps, meta);
+  const alerts = [...A.crushAlerts(rows), ...A.unusual(snaps, meta), ...A.promoNow(rows), ...(sim ? [] : A.darkZones(rows))];
+  const sos = A.sosStats(snaps, meta), lifts = A.offerLift(snaps, meta);
+
+  // KPIs
+  const peak = snaps.reduce((a, b) => ((b.siteTotal || 0) > (a.siteTotal || 0) ? b : a), snaps[0]);
+  $("kSite").textContent = fmt(now.siteTotal);
+  $("kSiteS").textContent = peak ? `peak ${fmt(peak.siteTotal)} at ${A.hhmm(peak.t)}` : "";
+  $("kTop").textContent = rows[0] ? rows[0].name : "–";
+  $("kTopS").textContent = rows[0] ? `${fmt(rows[0].people)} people · ${pct(rows[0].fill)} full` : "";
+  const red = alerts.filter((a) => a.level === "red").length;
+  $("kAlerts").textContent = alerts.filter((a) => a.kind !== "promo").length;
+  $("kAlerts").style.color = red ? "var(--red)" : "";
+  $("kAlertsS").textContent = red ? `${red} over capacity` : "nothing critical";
+  $("kSos").textContent = sos.count;
+  $("kSosS").textContent = sos.count ? `staff in ${sos.medianReceivedS ?? "–"} s · on the way in ${sos.medianComingS ? Math.round(sos.medianComingS / 60) + " min" : "–"} (median)` : "none";
+  const withLift = lifts.filter((l) => l.liftDuring != null);
+  $("kOffers").textContent = lifts.length;
+  $("kOffersS").textContent = withLift.length ? `average lift +${Math.round(A.mean(withLift.map((l) => l.liftDuring)) * 100)}% during` : "no offers yet";
+
+  drawMap(rows);
+  renderAlerts(alerts);
+  drawSite(snaps, lifts, sos.list);
+  drawPlace(snaps, V.lineup);
+  renderTable(rows, snaps, lifts, sos);
+}
+
+// ---------------------------------------------------------------- map
+let mapBox = null;
+function drawMap(rows) {
+  const cv = $("map"), r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d;
+  const ctx = cv.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.fillStyle = "#0a0b0a"; ctx.fillRect(0, 0, r.width, r.height);
+  const m = venue.map, W = m.width, H = m.height, s = Math.min(r.width / W, r.height / H);
+  const ox = (r.width - W * s) / 2, oy = (r.height - H * s) / 2;
+  mapBox = { ox, oy, s, W, H };
+  if (img?.complete) { const c = m.crop || { x: 0, y: 0, w: W, h: H }; ctx.drawImage(img, c.x, c.y, c.w, c.h, ox, oy, W * s, H * s); }
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(ox, oy, W * s, H * s);
+  const max = rows[0]?.people || 1;
+  for (const p of rows.filter((x) => x.people >= Math.max(2, max * 0.03)).slice(0, 45).reverse()) {
+    const pm = meta.get(p.id); if (!pm || pm.x == null) continue;
+    const x = ox + pm.x * W * s, y = oy + pm.y * H * s;
+    const rad = Math.max(7, Math.min(60, 4 + Math.sqrt(p.people) * 1.2)) * Math.max(0.6, s / 0.35);
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 7);
+    ctx.fillStyle = colour(p.fill) + "48"; ctx.fill();
+    ctx.lineWidth = p.id === selected ? 3.5 : 1.8; ctx.strokeStyle = p.id === selected ? "#fff" : colour(p.fill); ctx.stroke();
+    if (p.people >= max * 0.08) {
+      ctx.font = "800 12px " + getComputedStyle(document.body).fontFamily; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const t = p.people >= 1000 ? (p.people / 1000).toFixed(1) + "k" : String(p.people);
+      ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.strokeText(t, x, y); ctx.fillStyle = "#fff"; ctx.fillText(t, x, y);
+    }
+  }
+}
+$("map").addEventListener("click", (e) => {
+  if (!mapBox || !V) return;
+  const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 30;
+  for (const p of V.snaps[V.snaps.length - 1]?.places || []) {
+    const pm = meta.get(p.placeId); if (!pm || pm.x == null) continue;
+    const d = Math.hypot(mapBox.ox + pm.x * mapBox.W * mapBox.s - x, mapBox.oy + pm.y * mapBox.H * mapBox.s - y);
+    if (d < bd) { bd = d; best = p.placeId; }
+  }
+  if (best) { selected = best; render(); }
+});
+
+// ---------------------------------------------------------------- alerts
+function renderAlerts(alerts) {
+  const order = { red: 0, gold: 1, amber: 2, grey: 3 };
+  alerts.sort((a, b) => order[a.level] - order[b.level]);
+  $("alertCount").textContent = alerts.length ? alerts.length + " now" : "";
+  const kinds = { crowd: "Crowd", unusual: "Unusual crowd", promo: "Promo now", dark: "Dark zone" };
+  $("alerts").innerHTML = alerts.length ? alerts.map((a) => `<div class="alert ${a.level}"><div class="k">${kinds[a.kind]}</div>${esc(a.text)}` +
+    (a.kind === "promo" ? ` · <a href="../" title="Opens the control room: SEND OFFER, then Suggest">Send offer →</a>` : "") + `</div>`).join("")
+    : '<div class="empty">All calm. Crowd alerts, unusual crowds and promo chances show up here.</div>';
+}
+
+// ---------------------------------------------------------------- charts
+function chartBase(cv) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d;
+  const ctx = cv.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+  return { ctx, w: r.width, h: r.height, pl: 44, pr: 10, pt: 10, pb: 22 };
+}
+function axes(c, t0, t1, ymax) {
+  const { ctx, w, h, pl, pr, pt, pb } = c;
+  ctx.font = "11px " + getComputedStyle(document.body).fontFamily; ctx.fillStyle = "rgba(255,255,255,.48)"; ctx.strokeStyle = "rgba(255,255,255,.08)";
+  for (const f of [0, 0.5, 1]) {
+    const y = h - pb - f * (h - pt - pb); ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(w - pr, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(fmt(ymax * f), pl - 6, y);
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let t = Math.ceil(t0 / 3600) * 3600; t <= t1; t += 7200) ctx.fillText(A.hhmm(t), X(c, t, t0, t1), h - pb + 6);
+}
+const X = (c, t, t0, t1) => c.pl + (t - t0) / Math.max(1, t1 - t0) * (c.w - c.pl - c.pr);
+const Y = (c, v, ymax) => c.h - c.pb - v / Math.max(1, ymax) * (c.h - c.pt - c.pb);
+function dayRange(snaps) { const full = V.day ? V.day.snapshots : snaps; return [full[0].t, full[full.length - 1].t]; }
+
+function drawSite(snaps, lifts, sosList) {
+  const c = chartBase($("cSite")), { ctx } = c, [t0, t1] = dayRange(snaps);
+  const ymax = Math.max(100, ...(V.day ? V.day.snapshots : snaps).map((s) => s.siteTotal || 0)) * 1.1;
+  axes(c, t0, t1, ymax);
+  ctx.beginPath(); snaps.forEach((s, i) => { const x = X(c, s.t, t0, t1), y = Y(c, s.siteTotal || 0, ymax); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = "#00ff00"; ctx.lineWidth = 2; ctx.stroke();
+  const mark = (t, col) => { const x = X(c, t, t0, t1), y = c.h - c.pb; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.fillStyle = col; ctx.fill(); };
+  lifts.forEach((o) => mark(o.sentAt, "#ffc94d")); sosList.forEach((a) => mark(a.sentAt, "#ff453a"));
+}
+
+function drawPlace(snaps, lineup) {
+  const name = meta.get(selected)?.name || selected;
+  $("placeTitle").firstChild.textContent = name + " ";
+  const c = chartBase($("cPlace")), { ctx } = c, [t0, t1] = dayRange(snaps);
+  const full = A.series(V.day ? V.day.snapshots : snaps, selected), s = A.series(snaps, selected);
+  const cap = meta.get(selected)?.cap || 100, ymax = Math.max(cap, ...full.map(([, v]) => v)) * 1.1;
+  for (const set of (lineup || []).filter((x) => x.placeId === selected)) {
+    const x1 = X(c, set.startT, t0, t1), x2 = X(c, set.endT, t0, t1);
+    ctx.fillStyle = "rgba(226,76,248,.16)"; ctx.fillRect(x1, c.pt, x2 - x1, c.h - c.pt - c.pb);
+    ctx.fillStyle = "rgba(226,76,248,.9)"; ctx.font = "10px " + getComputedStyle(document.body).fontFamily; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText(set.name.replace(" (placeholder)", ""), x1 + 3, c.pt + 2);
+  }
+  axes(c, t0, t1, ymax);
+  const yc = Y(c, cap, ymax); ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,69,58,.6)"; ctx.beginPath(); ctx.moveTo(c.pl, yc); ctx.lineTo(c.w - c.pr, yc); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(255,69,58,.8)"; ctx.textAlign = "right"; ctx.fillText("capacity " + fmt(cap), c.w - c.pr, yc - 13);
+  ctx.beginPath(); s.forEach(([t, v], i) => { const x = X(c, t, t0, t1), y = Y(c, v, ymax); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = "#ffc94d"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+// ---------------------------------------------------------------- tables
+function renderTable(rows, snaps, lifts, sos) {
+  let head = "", body = "";
+  const tr = (id, cells) => `<tr data-id="${esc(id)}"${id === selected ? ' class="sel"' : ""}>${cells.map((x) => `<td>${x}</td>`).join("")}</tr>`;
+  const trend = (t) => (t == null ? "–" : `<span class="${t >= 0 ? "up" : "down"}">${t >= 0 ? "+" : ""}${Math.round(t * 100)}%</span>`);
+  if (tab === "places" || tab === "trending") {
+    const list = tab === "places" ? rows.slice(0, 40) : A.trending(rows);
+    head = ["Place", "Type", "People", "% full", "People/m²", "15 min", "Queue"];
+    body = list.map((r) => tr(r.id, [esc(r.name), r.type, fmt(r.people),
+      `${pct(r.fill)}<span class="bar" style="width:${Math.min(60, r.fill * 60)}px;background:${colour(r.fill)}"></span>`,
+      r.density.toFixed(2), trend(r.trend), r.waitMin == null ? "–" : `~${Math.round(r.waitMin)} min`])).join("");
+    if (tab === "trending" && !list.length) body = `<tr><td colspan="7" class="empty">Nothing rising fast right now.</td></tr>`;
+  } else if (tab === "offers") {
+    head = ["Offer", "Place", "Sent", "Before", "During", "After", "Lift"];
+    body = lifts.slice().reverse().map((o) => tr(o.placeId || "", [esc(o.title), esc(o.place), A.hhmm(o.sentAt), fmt(o.before), fmt(o.during), fmt(o.after), trend(o.liftDuring)])).join("")
+      || `<tr><td colspan="7" class="empty">No offers yet. Send one from the control room.</td></tr>`;
+  } else if (tab === "sponsors") {
+    head = ["Stand", "Type", "Visit-minutes", "Average now-day", "Peak", "Peak at"];
+    body = A.sponsors(snaps, meta).slice(0, 30).map((s) => tr(s.id, [esc(s.name), s.type, fmt(s.visitMinutes), s.avg.toFixed(1), fmt(s.peak), s.peakAt ? A.hhmm(s.peakAt) : "–"])).join("");
+  } else if (tab === "sets") {
+    head = ["Set", "Stage", "Time", "Peak", "Average", "Half gone after"];
+    body = A.setDraw(snaps, V.lineup).map((s) => tr(s.placeId, [esc(s.name), esc(meta.get(s.placeId)?.name || s.placeId), `${s.start}–${s.end}`, fmt(s.peak), fmt(s.avg), s.halfMin == null ? "–" : s.halfMin + " min"])).join("")
+      || `<tr><td colspan="6" class="empty">No line-up loaded (lineup.json).</td></tr>`;
+  } else if (tab === "sos") {
+    head = ["Place", "Sent", "Reached staff", "On the way", "Hops"];
+    body = sos.list.slice().reverse().map((a) => tr(a.placeId || "", [esc(meta.get(a.placeId)?.name || "Between places"), A.hhmm(a.sentAt),
+      a.receivedAt ? `+${a.receivedAt - a.sentAt} s` : "–", a.comingAt ? `+${Math.round((a.comingAt - a.sentAt) / 60)} min` : "<span class=down>open</span>", a.hops ?? "–"])).join("")
+      || `<tr><td colspan="5" class="empty">No SOS calls.</td></tr>`;
+  }
+  $("table").innerHTML = `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+}
+$("table").onclick = (e) => { const r = e.target.closest("tr[data-id]"); if (r && r.dataset.id && meta.has(r.dataset.id)) { selected = r.dataset.id; render(); } };
+
+// ---------------------------------------------------------------- export
+function download(name, text, type) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n");
+const day = () => new Date((V.snaps[0]?.t || Date.now() / 1000) * 1000).toISOString().slice(0, 10);
+$("xSnap").onclick = () => download(`festmesh-${day()}-snapshots.jsonl`, V.snaps.map((s) => JSON.stringify(s)).join("\n"), "application/x-ndjson");
+$("xPlaces").onclick = () => {
+  const out = [["time", "placeId", "name", "type", "people", "capacity", "fullPct"]];
+  for (const s of V.snaps) for (const p of s.places) { const m = meta.get(p.placeId); out.push([new Date(s.t * 1000).toISOString(), p.placeId, m?.name, m?.type, p.people, m?.cap, Math.round(p.people / (m?.cap || 100) * 100)]); }
+  download(`festmesh-${day()}-places.csv`, csv(out), "text/csv");
+};
+$("xSponsors").onclick = () => {
+  const out = [["stand", "type", "visitMinutes", "average", "peak", "peakAt"]];
+  for (const s of A.sponsors(V.snaps, meta)) out.push([s.name, s.type, s.visitMinutes, s.avg.toFixed(1), s.peak, s.peakAt ? A.hhmm(s.peakAt) : ""]);
+  download(`festmesh-${day()}-sponsors.csv`, csv(out), "text/csv");
+};
+$("xSummary").onclick = () => download(`festmesh-${day()}-summary.json`, JSON.stringify(A.summary(V.snaps, meta, V.lineup), null, 2), "application/json");
+$("xAi").onclick = async () => {
+  const text = "You are helping the organisers of a music festival. Below is today's summary from FestMesh: anonymous crowd counts per place " +
+    "(no personal data), offers sent with the footfall before/during/after, sponsor stand visits, stage set draw and SOS response times. " +
+    "Write a short end-of-day report: 5 key findings with numbers, then concrete recommendations for tomorrow (staffing, bars and toilets, " +
+    "stage scheduling, offers worth repeating, sponsor value, safety). Be specific about places and times.\n\n" + JSON.stringify(A.summary(V.snaps, meta, V.lineup), null, 2);
+  try { await navigator.clipboard.writeText(text); $("xAi").textContent = "Copied: paste into Claude"; }
+  catch (e) { download(`festmesh-${day()}-ai-prompt.txt`, text, "text/plain"); $("xAi").textContent = "Saved as a file"; }
+  setTimeout(() => ($("xAi").textContent = "Copy for AI report"), 3000);
+};
+addEventListener("resize", render);
+</script>
+</body>
+</html>

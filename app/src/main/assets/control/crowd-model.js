@@ -192,7 +192,10 @@
         // Stands nobody heads for (shops, fashion, partners, services) mostly catch passers-by in
         // their zone circle: count a third of them, which keeps them near their real capacity.
         const passing = PASS_BY.has(typeOf.get(id)) ? 0.35 : 1;
-        const people = Math.round(c * scale * passing * (0.95 + rnd() * 0.1));
+        // Places fill up: counts bend towards ~110 % of capacity instead of growing without limit
+        // (people stop squeezing in and spread to the next spot).
+        const raw = c * scale * passing * (0.95 + rnd() * 0.1), cap = 1.1 * (CAPACITY[typeOf.get(id)] || 100);
+        const people = Math.round(raw / Math.pow(1 + Math.pow(raw / cap, 4), 0.25));
         if (people >= 2) places.push({ placeId: id, people, updatedAt: t - Math.floor(rnd() * 45) });
       }
       places.sort((a, b) => b.people - a.people);
@@ -211,7 +214,8 @@
         const fill = bars.map((id) => ({ id, f: (places.find((p) => p.placeId === id)?.people || 0) / CAPACITY.bar }));
         const hi = Math.max(...fill.map((x) => x.f)), lo = fill.reduce((a, b) => (b.f < a.f ? b : a));
         if (hi > 0.85 && lo.f < 0.3) {
-          const name = PLACES.find((p) => p[0] === lo.id)?.[4] || lo.id;
+          let name = PLACES.find((p) => p[0] === lo.id)?.[4] || lo.id;
+          if (name === "Bar") name += " " + ((lo.id.match(/-(\d+)$/) || [, "1"])[1]);   // same numbering as the dashboard
           offers.push({ id: String(t), kind: "OFFER", title: ("Happy hour at " + name).slice(0, 40), placeId: lo.id, sentAt: t, validUntil: t + 900 });
           lastOffer = t;
         }

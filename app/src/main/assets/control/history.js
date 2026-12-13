@@ -13,6 +13,10 @@
   btn.title = "Download today's crowd counts, SOS calls and offers (one snapshot a minute)";
   btn.style.marginRight = "8px";
   lock.parentNode.insertBefore(btn, lock);
+  // Link to the organiser dashboard (dashboard/), keeping ?sim if it's on.
+  const dash = Object.assign(document.createElement("a"), { className: "ghost", textContent: "Dashboard", href: "dashboard/" + location.search });
+  dash.style.marginRight = "8px"; dash.style.textDecoration = "none";
+  lock.parentNode.insertBefore(dash, btn);
   btn.onclick = async () => {
     const old = btn.textContent;
     btn.textContent = "…";

@@ -1,0 +1,79 @@
+[
+ {
+  "placeId": "loc-B",
+  "name": "Opening DJ (placeholder)",
+  "start": "16:30",
+  "end": "18:00",
+  "draw": 0.5
+ },
+ {
+  "placeId": "loc-B",
+  "name": "Act 2 (placeholder)",
+  "start": "19:00",
+  "end": "20:15",
+  "draw": 1.2
+ },
+ {
+  "placeId": "loc-B",
+  "name": "Act 3 (placeholder)",
+  "start": "21:00",
+  "end": "22:15",
+  "draw": 1.8
+ },
+ {
+  "placeId": "loc-B",
+  "name": "Headliner (placeholder)",
+  "start": "23:00",
+  "end": "00:30",
+  "draw": 3
+ },
+ {
+  "placeId": "loc-B",
+  "name": "Closing set (placeholder)",
+  "start": "01:00",
+  "end": "03:00",
+  "draw": 1.5
+ },
+ {
+  "placeId": "loc-A",
+  "name": "Arena act 1 (placeholder)",
+  "start": "18:00",
+  "end": "19:15",
+  "draw": 1
+ },
+ {
+  "placeId": "loc-A",
+  "name": "Arena act 2 (placeholder)",
+  "start": "20:15",
+  "end": "21:30",
+  "draw": 1.6
+ },
+ {
+  "placeId": "loc-A",
+  "name": "Arena headliner (placeholder)",
+  "start": "22:15",
+  "end": "23:30",
+  "draw": 2.4
+ },
+ {
+  "placeId": "loc-A",
+  "name": "Arena late set (placeholder)",
+  "start": "00:30",
+  "end": "02:30",
+  "draw": 1.4
+ },
+ {
+  "placeId": "loc-D",
+  "name": "Stand-up show 1 (placeholder)",
+  "start": "19:30",
+  "end": "20:30",
+  "draw": 1.2
+ },
+ {
+  "placeId": "loc-D",
+  "name": "Stand-up show 2 (placeholder)",
+  "start": "21:30",
+  "end": "22:30",
+  "draw": 1.5
+ }
+]

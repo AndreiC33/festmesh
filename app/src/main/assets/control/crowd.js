@@ -9,7 +9,7 @@
  * Reads index.html's globals: state, venue, proj, view, draw (wrapped so the bubbles redraw with it).
  *
  * ?sim in the address: the crowd is a SIMULATED festival day from crowd-model.js (festivalDay),
- * replayed 1 s = 1 min from 21:00 and clearly labelled; SOS calls and the staff phone stay real.
+ * replayed 1 s = 1 min from 21:00 (looping 20:00-02:00) and clearly labelled; SOS calls and the staff phone stay real.
  */
 (() => {
   "use strict";
@@ -70,7 +70,8 @@
     for (const { c, l } of rows) {
       const f = fillOf(c, l), [r, g, b] = colour(f);
       const row = document.createElement("div"); row.className = "cr-row";
-      const name = document.createElement("span"); name.textContent = l.name;
+      const num = (l.id.match(/-(\d+)$/) || [, "1"])[1];                 // "Bar" x 21 on the map: number them like the dashboard
+      const name = document.createElement("span"); name.textContent = l.name === "Bar" || l.name === "Toalete" ? `${l.name} ${num}` : l.name;
       const n = document.createElement("span"); n.className = "n"; n.textContent = `${c.phones.toLocaleString("en-US")} · ${Math.round(f * 100)}%`;
       const bar = document.createElement("div"); bar.className = "cr-bar";
       const i = document.createElement("i"); i.style.width = Math.min(100, f * 100) + "%"; i.style.background = `rgb(${r},${g},${b})`;
@@ -115,10 +116,13 @@
     s.src = "crowd-model.js";
     s.onload = () => {
       const day = window.FestCrowdModel.festivalDay({ attendance: 40000 });
-      sim = { day, i: day.snapshots.findIndex((x) => new Date(x.t * 1000).getHours() === 21) };
+      // Replay only the busy part of the day, 20:00 -> 02:00, then loop (the dashboard has the whole day).
+      const hourIdx = (h) => day.snapshots.findIndex((x) => new Date(x.t * 1000).getHours() === h);
+      const from = Math.max(0, hourIdx(20)), to = hourIdx(2) > from ? hourIdx(2) : day.snapshots.length - 1;
+      sim = { day, i: Math.max(from, hourIdx(21)), from, to };
       window.festSim = sim;                         // for other scripts (offers.js Suggest)
       setInterval(() => {
-        sim.i = (sim.i + 1) % day.snapshots.length;
+        sim.i = sim.i + 1 > sim.to ? sim.from : sim.i + 1;
         const t = new Date(day.snapshots[sim.i].t * 1000);
         pill.textContent = "Simulated crowd · " + t.toTimeString().slice(0, 5);
         renderPanel(); if (typeof draw === "function") draw();
