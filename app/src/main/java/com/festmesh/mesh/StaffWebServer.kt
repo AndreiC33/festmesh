@@ -35,6 +35,7 @@ import java.security.SecureRandom
  *  GET  /<file>              assets/control/<file>
  *  GET  /state               JSON              (X-Pair-Code header)
  *  POST /sos/<msgId>/coming  answer an SOS     (X-Pair-Code header)
+ *  GET  /history?since=<s>   the day's snapshots, one a minute (X-Pair-Code header; mesh/History.kt)
  *
  * No CORS headers, so other websites can't read it from a browser. A wrong code 10 times in a row
  * locks the API for 60 s FOR THAT CLIENT IP, so the 6-digit code can't be guessed quickly and one
@@ -43,6 +44,7 @@ import java.security.SecureRandom
  */
 class StaffWebServer(private val context: Context) {
     private var job: Job? = null
+    private val history = History(context)                // one snapshot a minute for the dashboard
     private var socket: ServerSocket? = null
     private val lock = Any()
     private class Strikes(var failures: Int = 0, var lockedUntil: Long = 0L)
@@ -51,6 +53,7 @@ class StaffWebServer(private val context: Context) {
     fun start(scope: CoroutineScope) {
         if (job != null) return
         val code = (SecureRandom().nextInt(900_000) + 100_000).toString()
+        history.start(scope)
         job = scope.launch(Dispatchers.IO) {
             val ss = try {
                 ServerSocket().apply {
@@ -80,6 +83,7 @@ class StaffWebServer(private val context: Context) {
     }
 
     fun stop() {
+        history.stop()
         job?.cancel()
         job = null
         try { socket?.close() } catch (_: IOException) {}
@@ -109,6 +113,7 @@ class StaffWebServer(private val context: Context) {
                 if (parts.size < 2) return
                 val method = parts[0]
                 val path = parts[1].substringBefore('?')
+                val query = parts[1].substringAfter('?', "")
                 val out = s.getOutputStream()
                 val ip = s.inetAddress?.hostAddress ?: "?"
                 val sos = SOS_COMING.matchEntire(path)
@@ -126,6 +131,12 @@ class StaffWebServer(private val context: Context) {
                             }
                             if (known) respond(out, 200, "application/json", """{"ok":true}""".encodeToByteArray())
                             else respond(out, 404, "application/json", """{"error":"unknown SOS"}""".encodeToByteArray())
+                        }
+                    path == "/history" && method == "GET" ->
+                        if (authorized(headers, code, out, ip)) {
+                            val since = Regex("(?:^|&)since=(\\d+)").find(query)?.groupValues?.get(1)?.toLongOrNull()
+                                ?: (System.currentTimeMillis() / 1000 - 24 * 3600)
+                            respond(out, 200, "application/json", history.read(since).encodeToByteArray())
                         }
                     path == "/offer" && method == "POST" ->
                         if (authorized(headers, code, out, ip)) postOffer(input, headers, out)

@@ -62,6 +62,8 @@ data class MySos(
  *  Added for the organiser dashboard (add-only): each sos entry also has "placeId" (or null),
  *  "sentAt", "receivedAt", "comingAt" (unix s, or null); top level has "siteTotal" (or null) and
  *  "crowd": [ { "placeId", "name", "phones", "updatedAt" } ].
+ *  GET /history?since=<unix s> (pair code): the day's snapshots, one a minute, as a JSON array in
+ *  the dashboard plan's snapshot shape (see mesh/History.kt). Kept 24 h, survives app restarts.
  */
 data class StaffServer(
     val url: String?,        // e.g. "http://192.168.43.12:8080"; null = no Wi-Fi address yet
